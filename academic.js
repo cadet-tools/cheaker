@@ -1,6 +1,6 @@
 /* =========================================================
    ACAD — akadēmiska darba pārbaude (kopīgs modulis)
-   Izmanto CHEAKER (cadet-tools/cheaker) un WriteVibe (cadet-tools/WriteVibe).
+   Izmanto CHEAKER (cadet-tools/cheaker) un WriteVibe (cadet-tools/TEACHING-PANEL).
    Ieeja: units = [{label, text, section?}] — Word nodaļas vai PDF lappuses.
    Pārbauda: apjomu pa nodaļām, struktūru, atsauces tekstā ↔ avotu sarakstu,
    avotu saraksta kvalitāti, tabulu/attēlu numerāciju, noformējuma sīkumus.
@@ -9,7 +9,7 @@
    ========================================================= */
 (function (global) {
   'use strict';
-  const VERSION = '1.7';
+  const VERSION = '1.8';
   const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nrm = s => String(s || '').toLowerCase().replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   const wc = t => { t = String(t || '').trim(); return t ? (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length : 0; };
@@ -168,7 +168,7 @@
       if (inv.length) add('warn', `Saraksts nav alfabētiskā secībā (${inv.length} vietās)`, inv.slice(0, 4));
     }
     const badDoi = refs.filter(r => /doi/i.test(r.body) && !/10\.\d{4,9}\/\S+/.test(r.body)); if (badDoi.length) add('err', `${badDoi.length} ierakstiem DOI izskatās nepareizs`, badDoi.slice(0, 3).map(r => ({ t: r.t, loc: r.loc })));
-    const web = refs.filter(r => /https?:\/\/|www\./i.test(r.body) && !/(skatīts|retrieved|pieejams|accessed|viewed|\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})/i.test(r.body) && !/doi\.org/i.test(r.body));
+    const web = refs.filter(r => /https?:\/\/|www\./i.test(r.body) && !/(skatīt|skatīts|aplūkot|citēt|retrieved|pieejams|accessed|viewed|cited|zugegriffen|abgerufen|просмотр|дата обращения|\d{1,2}\.\s?\d{1,2}\.\s?\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}\.?\s+(jan|feb|mar|apr|mai|may|jūn|jun|jūl|jul|aug|sep|okt|oct|nov|dec)[\p{L}.]*\s+\d{4}|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},?\s+\d{4})/iu.test(r.body) && !/doi\.org/i.test(r.body));
     if (web.length) add('info', `${web.length} tīmekļa avotiem nav skatīšanās datuma`, web.slice(0, 3).map(r => ({ t: r.t, loc: r.loc })));
     const apa = refs.filter(r => /\(\s*(1[89]|20)\d{2}[a-z]?\s*\)\./.test(r.body)).length, iso = refs.filter(r => /^\p{Lu}{2,}[\p{Lu}\-]*,/u.test(r.body)).length;
     if (apa >= 3 && iso >= 3) add('warn', `Jaukti citēšanas stili: ${apa} ieraksti APA formā “(gads).”, ${iso} — ISO formā “UZVĀRDS,”`);
