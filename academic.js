@@ -9,7 +9,7 @@
    ========================================================= */
 (function (global) {
   'use strict';
-  const VERSION = '1.3';
+  const VERSION = '1.6';
   const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nrm = s => String(s || '').toLowerCase().replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   const wc = t => { t = String(t || '').trim(); return t ? (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length : 0; };
@@ -32,8 +32,10 @@
     if (t.length > 90 || t.length < 4 || /[.,;:]$/.test(t) || TOC_LINE.test(t)) return false;
     if (REF_HEAD.test(t) || APP_HEAD.test(t) || TOC_HEAD.test(t) || FRONT_HEAD.test(t) || INTRO_HEAD.test(t) || CONCL_HEAD.test(t)) return true;
     const letters = t.replace(/[^\p{L}]/gu, '');
+    if (!/\p{L}{4,}/u.test(t)) return false;
     if (letters.length >= 5 && letters === letters.toUpperCase() && wc(t) <= 12) return true;
-    return /^\d+(\.\d+){0,2}\.?\s+\p{Lu}/u.test(t) && wc(t) <= 14 && !/\d{4}/.test(t);
+    if (/^\d+\.\s+\p{Lu}\p{Ll}+t\b/u.test(t) || /,/.test(t)) return false; // “1. Analizēt …” — uzdevumu saraksts, nevis virsraksts
+    return /^\d+(\.\d+){0,2}\.?\s+\p{Lu}/u.test(t) && wc(t) <= (/^\d+\.\d/.test(t) ? 14 : 10) && !/\d{4}/.test(t);
   }
   function kindOf(title) {
     const t = String(title || '').trim();
@@ -70,6 +72,8 @@
       if (l.head) {
         if (TOC_LINE.test(l.t)) return;
         const k = kindOf(l.t);
+        // PDF: garš virsraksts sadalīts vairākās rindās — apvieno
+        if (cur.kind === 'main' && !cur.lines.length && cur.title !== 'Sākums' && k === 'main' && !/^\d/.test(l.t) && cur.title === cur.title.toUpperCase() && l.t === l.t.toUpperCase() && !INTRO_HEAD.test(cur.title) && !CONCL_HEAD.test(cur.title) && cur.title.length < 120) { cur.title = (cur.title + ' ' + l.t).replace(/\s+/g, ' '); return; }
         // avotu sarakstā lielo burtu ieraksti (ISO: “JANSONE, R.”) nav virsraksti
         if (cur.kind === 'refs' && k === 'main') { cur.lines.push({ ...l, head: false }); return; }
         inToc = k === 'toc';
@@ -193,7 +197,7 @@
   function typography(lines, isWord) {
     const rules = [
       ['Dubultas atstarpes', /\S {2,}\S/g, isWord],
-      ['Atstarpe pirms pieturzīmes', / +[,;:!?](?!\d)| +\.(?![\d.])/g, true],
+      ['Atstarpe pirms pieturzīmes', / +[,;:!?](?!\d)| +\.(?![\d.])/g, isWord],
       ['Defise skaitļu diapazonā (jālieto domuzīme “–”)', /\b\d{1,4}-\d{1,4}\b(?!-)/g, true],
       ['Taisnās pēdiņas "…" (latviski lieto „…”)', /"[^"\n]{1,80}"/g, true],
       ['Atkārtots vārds', /\b(\p{L}{3,})\s+\1\b/giu, true],
@@ -206,8 +210,57 @@
     }).filter(x => x.n);
   }
 
+  /* ---------- 7. Terminoloģija un valoda ---------- */
+  // Jēdzienu grupas, kuras akadēmiskos darbos bieži jauc vai lieto nekonsekventi (nozīmes var atšķirties!)
+  const CONFUSABLE = [
+    ['prasme', 'iemaņa'], ['metode', 'metodika', 'metodoloģija'], ['respondents', 'aptaujātais', 'dalībnieks'],
+    ['izglītojamais', 'skolēns', 'audzēknis'], ['sporta stunda', 'sporta un veselības stunda', 'fiziskās audzināšanas stunda'],
+    ['vingrinājums', 'vingrojums'], ['kompetence', 'prasme'], ['efektivitāte', 'efektīvums', 'lietderība'],
+    ['aptauja', 'anketēšana'], ['rekreācija', 'atpūta', 'brīvais laiks'], ['motivācija', 'motīvs'],
+    ['spējas', 'īpašības'], ['slodze', 'piepūle'], ['pētījums', 'izpēte'], ['uzņēmums', 'organizācija', 'kompānija'],
+  ];
+  // Valodas ieteikumi (LZA Terminoloģijas komisija, valodas konsultācijas) — nevēlami vārdi akadēmiskā tekstā
+  const AVOID = [
+    [/\bsekojoš(s|ais|ā|ie|ās|o|ajā|ajiem|ām|u|i)\b/giu, '“sekojošs” nozīmē “šāds, turpmāk minētais”', 'šāds, turpmāk minētais, tālāk aprakstītais'],
+    [/\bpielieto(t|ts|ta|ti|jot|šana|šanu|šanas|ja|ju|jam)\b/giu, '“pielietot”', 'lietot, izmantot'],
+    [/\bdot(ais|ajā|ajam|ā|o|ie|ajos)\s+(pētījum|darb|gadījum|nodaļ)/giu, '“dotais pētījums/darbs”', 'šis pētījums, šis darbs'],
+    [/\bpie tam\b/giu, '“pie tam”', 'turklāt'],
+    [/\bkā likums\b/giu, '“kā likums”', 'parasti'],
+    [/\bimplementē/giu, '“implementēt” (anglicisms)', 'ieviest, īstenot'],
+    [/\bfokusē(ties|jas|jies|ts)\b/giu, '“fokusēties” (anglicisms)', 'koncentrēties, pievērsties'],
+    [/\bfīdbek|feedback/giu, '“fīdbeks/feedback”', 'atgriezeniskā saite'],
+    [/\bonline\b/giu, '“online”', 'tiešsaistē'],
+    [/\be-?mail/giu, '“e-mail”', 'e-pasts'],
+    [/\btiek pieņemts, ka\b/giu, '“tiek pieņemts” (pasīvs bez autora)', 'norādi, kurš to pieņem, un atsauci'],
+    [/\b(ļoti|diezgan|baigi|super)\s+(svarīg|liel|daudz|labs)/giu, 'sarunvalodas pastiprinājums', 'precīzs skaitlis vai neitrāls vārds'],
+    [/\bpateicoties\b[^.]{0,60}\b(slim|trauma|kritum|problēm|neveiksm)/giu, '“pateicoties” negatīvā nozīmē', 'dēļ, tāpēc ka'],
+    [/\bun\/vai\b/giu, '“un/vai”', 'vai arī; un'],
+    [/\bvairāk vai mazāk\b/giu, '“vairāk vai mazāk”', 'daļēji, aptuveni'],
+  ];
+  function language(text, glossary) {
+    const lines = text.split('\n'), low = text.toLowerCase();
+    const stem = w => w.split(/\s+/).map((x, i, arr) => i === arr.length - 1 && x.length > 5 ? x.replace(/(šana|šanas|ums|ais|is|ie|as|es|a|e|i|s|u)$/u, '') : x).join('\\s+');
+    const cnt = (w) => { const re = new RegExp(`(^|[^\\p{L}])${stem(w.toLowerCase())}\\p{L}{0,6}(?=[^\\p{L}]|$)`, 'giu'); return (low.match(re) || []).length; };
+    const LB = '(?:(?<![\\p{L}])(?=[\\p{L}])|(?<=[\\p{L}])(?![\\p{L}]))', fixB = re => new RegExp(re.source.replace(/\\b/g, LB), re.flags.includes('u') ? re.flags : re.flags + 'u');
+    const where = (re, max = 3) => { const ex = []; for (let i = 0; i < lines.length && ex.length < max; i++) { const m = lines[i].match(re); if (m) { const k = lines[i].toLowerCase().search(re); ex.push({ t: ctxOf(lines[i], Math.max(0, k), 30) }); } } return ex; };
+    const confusable = CONFUSABLE.map(g => g.map(w => [w, cnt(w)])).filter(g => g.filter(([, n]) => n >= 2).length >= 2).map(g => ({ words: g.filter(([, n]) => n > 0) }));
+    const avoid = AVOID.map(([re0, label, tip]) => { const re = fixB(re0); const n = (text.match(re) || []).length; return n ? { label, tip, n, ex: where(new RegExp(re.source, 'iu')) } : null; }).filter(Boolean);
+    // Saīsinājumi bez atšifrējuma: “PVO” bez “(PVO)” vai “PVO –” pirmajā lietojumā
+    const abbr = {}; for (const m of text.matchAll(/(?<![\p{L}\d])(\p{Lu}{2,6})(?![\p{L}\d])/gu)) { const a = m[1]; if (/^(ES|ASV|PDF|URL|DOI|ISBN|ISSN|LR|MK|IT|VI|II|III|IV|XX|XIX|XXI|APA|ISO|SIA|AS|EUR|USD|PVN|API|CSV|AI|MI|GPT|OECD|PVO|WHO|UNESCO|NATO|ANO|EK|ESF|ERAF|VID|CSP|IKT|DNS|HTML|PNG|JPG|ID|NB|SD|SMS|TV)$/.test(a)) continue; (abbr[a] = abbr[a] || []).push(m.index); }
+    const undefinedAbbr = Object.entries(abbr).filter(([a, pos]) => pos.length >= 2).filter(([a]) => !new RegExp(`\\(\\s*${a}\\s*\\)|${a}\\s*[–—-]\\s*\\p{L}|turpmāk\\s*[–—-]?\\s*${a}|\\(turpmāk[^)]*${a}`, 'u').test(text)).map(([a, pos]) => ({ a, n: pos.length, ex: [{ t: ctxOf(text, pos[0], a.length) }] })).sort((x, y) => y.n - x.n).slice(0, 12);
+    // Lietotāja glosārijs: termins + nevēlamie varianti
+    const gloss = (glossary || []).filter(g => g.term).map(g => {
+      const n = cnt(nrmLv(g.term)), vars = (g.variants || []).map(v => [v, cnt(nrmLv(v))]).filter(([, k]) => k > 0);
+      const first = low.search(new RegExp(nrmLv(g.term).replace(/\s+/g, '\\s+'), 'iu'));
+      const defined = first >= 0 && /\b(ir|tiek definēt|tiek saprast|nozīmē|saprot)\b|[–—]\s|\(\p{Lu}[\p{L}\-]+,?\s.{0,20}\d{4}/iu.test(text.slice(first, first + 260));
+      return { term: g.term, n, variants: vars, defined: first < 0 ? null : defined };
+    });
+    return { confusable, avoid, undefinedAbbr, gloss };
+  }
+  const nrmLv = s => String(s || '').toLowerCase().trim();
+
   /* ---------- Galvenā funkcija ---------- */
-  function analyze(units) {
+  function analyze(units, opts = {}) {
     const { lines, isWord } = toLines(units || []);
     const secs = sectionsOf(lines);
     const words = secs.reduce((a, s) => a + s.lines.reduce((b, l) => b + wc(l.t), 0), 0);
@@ -249,13 +302,16 @@
     if (iIntro < 0) structure.forEach(s => { if (s.sub) s.na = true; });
     const cap = captions(lines.filter(l => !refsSecs.some(s => s.lines.includes(l))));
     const typo = typography(mainLines, isWord);
+    const lang = language(mainLines.map(l => l.t).join('\n'), opts.glossary);
     const ri = refIssues(refs);
     const sections = secs.filter(s => s.kind !== 'toc').map(s => ({ title: s.title, kind: mainSecs.includes(s) ? 'main' : (s.kind === 'main' ? 'other' : s.kind), words: s.lines.reduce((a, l) => a + wc(l.t), 0), loc: s.loc }));
+    // Nodaļas: apakšnodaļas (1.1., 2.3.1.) pieskaita to nodaļai
+    const chapters = []; sections.filter(s => s.kind === 'main').forEach(s => { const sub = /^\d+\.\d/.test(s.title), top = chapters[chapters.length - 1]; if (sub && top) { top.words += s.words; top.subs++; } else chapters.push({ title: s.title, words: s.words, subs: 0, loc: s.loc }); });
     const res = {
       version: VERSION, isWord, words, mainWords, pagesEst: Math.round(mainWords / 300 * 10) / 10,
-      sections, cites: ct.list.length, numericCites: ct.numeric, refsCount: refs.length,
+      sections, chapters, cites: ct.list.length, numericCites: ct.numeric, refsCount: refs.length,
       authorYear, orphan: Object.values(og).sort((a, b) => b.n - a.n), uncited: uncited.map(r => ({ t: r.t, loc: r.loc })),
-      refIssues: ri, structure, captions: cap, typo,
+      refIssues: ri, structure, captions: cap, typo, lang,
       mainText: mainLines.map(l => l.t).join('\n'),
     };
     res.counts = {
@@ -289,11 +345,20 @@
   let cssDone = false;
   function ensureCss() { if (cssDone || typeof document === 'undefined') return; const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); cssDone = true; }
   const LV = { err: ['Kļūda', 'ac-err'], warn: ['Pārbaudi', 'ac-warn'], info: ['Ieteikums', 'ac-info'] };
+  function langHtml(L) {
+    if (!L) return '';
+    const g = (L.gloss || []), parts = [];
+    if (g.length) parts.push(`<div class="ac-it"><b>Mani termini</b><div class="ac-rows">${g.map(x => `<div class="ac-row" style="grid-template-columns:auto auto minmax(0,1fr)"><b>${e(x.term)}</b><span class="ac-n">${x.n}×</span><span class="ac-ex" style="margin:0">${x.n === 0 ? '<span class="ac-tag ac-warn">nav atrasts tekstā</span>' : x.defined === false ? '<span class="ac-tag ac-warn">definīcija pie pirmā lietojuma nav atrasta</span>' : '<span class="ac-tag ac-ok">definēts</span>'}${x.variants.length ? ` <span class="ac-tag ac-err">varianti: ${x.variants.map(([v, k]) => e(v) + ' ' + k + '×').join(', ')}</span>` : ''}</span></div>`).join('')}</div></div>`);
+    if (L.confusable.length) parts.push(`<div class="ac-it"><span class="ac-tag ac-warn">Pārbaudi</span> <b>Līdzīgi jēdzieni lietoti paralēli</b> — izvērtē, vai tie apzīmē dažādus jēdzienus (tad katru definē) vai vienu (tad lieto vienu terminu):<div class="ac-pills" style="margin-top:6px">${L.confusable.map(c => `<span class="ac-pill opt">${c.words.map(([w, n]) => `${e(w)} <b>${n}</b>`).join(' · ')}</span>`).join('')}</div></div>`);
+    if (L.avoid.length) parts.push(`<div class="ac-it"><b>Valodas ieteikumi</b><div class="ac-rows">${L.avoid.map(x => `<div class="ac-row" style="grid-template-columns:auto minmax(0,1fr)"><span class="ac-tag">${x.n}×</span><span>${e(x.label)} → <b>${e(x.tip)}</b>${x.ex[0] ? ` <i title="${e(x.ex[0].t)}">— ${e(x.ex[0].t)}</i>` : ''}</span></div>`).join('')}</div></div>`);
+    if (L.undefinedAbbr.length) parts.push(`<div class="ac-it"><span class="ac-tag ac-info">Ieteikums</span> <b>Saīsinājumi bez atšifrējuma</b> (pirmo reizi raksti pilnu nosaukumu un saīsinājumu iekavās vai pievieno saīsinājumu sarakstu):<div class="ac-pills" style="margin-top:6px">${L.undefinedAbbr.map(x => `<span class="ac-pill opt" title="${e(x.ex[0].t)}">${e(x.a)} <b>${x.n}</b></span>`).join('')}</div></div>`);
+    return parts.length ? `<h4>Terminoloģija un valoda</h4><div class="ac-list">${parts.join('')}</div><p class="ac-note" style="margin-top:6px">Terminus pārbaudi termini.gov.lv vai AkadTerm. Automātiskā meklēšana neizprot kontekstu — tā rāda, kur vērts paskatīties.</p>` : '';
+  }
   const pill = s => `<span class="ac-pill ${s.ok ? 'ok' : s.opt ? 'opt' : 'miss'}" title="${s.ok ? 'Atrasts' : s.opt ? 'Nav atrasts — vajadzīgs, ja prasa vadlīnijas' : 'Nav atrasts — pārbaudi'}">${s.ok ? '✓' : s.opt ? '–' : '?'} ${e(s.label)}</span>`;
   const exHtml = ex => (ex || []).map(x => `<div class="ac-ex">${x.loc ? `<span class="ac-tag">${e(x.loc)}</span>` : ''}<i>${e(String(x.t).slice(0, 220))}</i></div>`).join('');
   function html(a, opt = {}) {
     ensureCss(); if (!a) return '';
-    const main = a.sections.filter(s => s.kind === 'main' && s.words > 0), mx = Math.max(1, ...main.map(s => s.words));
+    const main = (a.chapters || a.sections.filter(s => s.kind === 'main')).filter(s => s.words > 0), mx = Math.max(1, ...main.map(s => s.words));
     const okS = a.structure.filter(s => !s.na);
     return `<div class="ac">
       <div class="ac-grid">
@@ -313,8 +378,9 @@
         <div class="ac-it"><span class="ac-tag ${a.uncited.length ? 'ac-warn' : 'ac-ok'}">${a.uncited.length}</span> <b>avoti sarakstā, uz kuriem tekstā nav atrasta atsauce</b>${exHtml(a.uncited.slice(0, 12))}${a.uncited.length > 12 ? `<div class="ac-ex">… un vēl ${a.uncited.length - 12}</div>` : ''}</div>
       </div>`}
       ${a.refIssues.length ? `<h4>Avotu saraksta kvalitāte</h4><div class="ac-list">${a.refIssues.map(x => `<div class="ac-it"><span class="ac-tag ${LV[x.lvl][1]}">${LV[x.lvl][0]}</span> ${e(x.msg)}${exHtml(x.ex)}</div>`).join('')}</div>` : ''}
-      ${main.length > 1 ? `<h4>Apjoms pa nodaļām</h4><table><tr><th>Nodaļa</th><th style="width:90px">Vārdi</th><th style="width:70px">≈ lpp.</th><th style="width:30%"></th></tr>${main.map(s => `<tr><td>${e(s.title)}</td><td>${nf(s.words)}</td><td>${(s.words / 300).toFixed(1).replace('.', ',')}</td><td><div class="ac-bar"><i style="width:${Math.round(s.words / mx * 100)}%"></i></div></td></tr>`).join('')}</table>` : ''}
+      ${main.length > 1 ? `<h4>Apjoms pa nodaļām</h4><table><tr><th>Nodaļa</th><th style="width:90px">Vārdi</th><th style="width:70px">≈ lpp.</th><th style="width:30%"></th></tr>${main.map(s => `<tr><td>${e(s.title)}${s.subs ? ` <span class="ac-n">(${s.subs} apakšnod.)</span>` : ''}</td><td>${nf(s.words)}</td><td>${(s.words / 300).toFixed(1).replace('.', ',')}</td><td><div class="ac-bar"><i style="width:${Math.round(s.words / mx * 100)}%"></i></div></td></tr>`).join('')}</table>` : ''}
       ${a.captions.issues.length ? `<h4>Tabulas un attēli</h4><div class="ac-list">${a.captions.issues.map(x => `<div class="ac-it"><span class="ac-tag ${LV[x.lvl][1]}">${LV[x.lvl][0]}</span> ${e(x.msg)}${exHtml(x.ex)}</div>`).join('')}</div>` : ''}
+      ${langHtml(a.lang)}
       ${a.typo.length ? `<h4>Noformējuma sīkumi</h4><div class="ac-list">${a.typo.map(x => `<div class="ac-it"><span class="ac-tag">${x.n}×</span> ${e(x.label)}${exHtml(x.ex)}</div>`).join('')}</div>` : ''}
       <p class="ac-note">Automātiska pārbaude meklē tipiskas problēmas un var kļūdīties — atsauces neparastā formā, PDF pārnesumi un tabulu teksts var dot kļūdainus rezultātus. Lappušu skaits ir aptuvens; precīzo skaties Word. ${opt.note || ''}</p>
     </div>`;
