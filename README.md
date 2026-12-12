@@ -22,6 +22,7 @@ Izstrādātājs: **[CADET.LV](https://cadet.lv)**
 - **❓ Jautājumi sarunai** — blokos (A tapšana, B pazīmes, C saturs, D faktu pārbaude ar atbildēm); atzīmes ✓/✗ sarunas laikā, labošana, dzēšana, savi jautājumi; automātiski no darba satura: tapšana, atrastās pazīmes, sarežģītākie teikumi un vārdi, faktu pārbaude ar atbildēm instruktoram
 - **📊 Satura un stila analīze** — stila indekss 0–100 ar redzamiem rādītājiem (“Jēdziens: skaidrojums” rindas, teikumu vienveidība, AI frāzes, uzskaitījumi, domuzīmes, pēdiņas, cilvēka rakstības kļūdas)
 - **Patstāvīga darba pazīmes** — ilgs rediģēšanas laiks, revīzijas, Word sesijas, piezīmes 1. personā (samazina punktus, lai neapvainotu godīgus)
+- **Pilna ExifTool analīze** (ExifTool 13.42 kā WebAssembly, pēc pieprasījuma) — visi metadati jebkuram failam, arī video/audio; rediģēšanas vēsture, GPS ar OpenStreetMap saiti; AI pēdas automātiski pievienojas pazīmēm
 - **Kopīgs Canva dizains** starp vairākiem darbiem (dizaina ID)
 
 ## Ko atklāj
@@ -59,3 +60,4 @@ Nav servera daļas, sīkdatņu vai analītikas. Pēc noklusējuma saglabāta tie
 - [pdf.js](https://github.com/mozilla/pdf.js) 6.5 — Apache 2.0
 - [exifr](https://github.com/MikeKovarik/exifr) 7.1 — MIT
 - [SheetJS](https://sheetjs.com) 0.18 — Apache 2.0
+- [ExifTool](https://exiftool.org) 13.42 — Perl Artistic/GPL; WebAssembly ar [@uswriting/exiftool](https://github.com/uswriting/exiftool) un [zeroperl](https://github.com/uswriting/zeroperl) — Apache 2.0 (`lib/zeroperl.wasm`, ~25 MB, ielādē tikai pēc pieprasījuma)
