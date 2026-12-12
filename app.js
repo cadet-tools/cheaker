@@ -562,6 +562,17 @@ async function analyzeFile(file){
     }
     for(const [t,d] of humanEvidence(r, r.style)) addSig(r,'ok',t,d,'');
   }catch(e){ console.warn('stils', e); }
+  // Akadēmiska darba pārbaude (academic.js — kopīgs ar Terminālis paneli)
+  try{
+    if(window.ACAD && !r.isLink && (/Word|PDF/.test(r.kind||'') || (r.sniff&&r.sniff.fam==='text'))){
+      const a = ACAD.analyze(r.units);
+      if(ACAD.isAcademic(a)){
+        delete a.mainText; r.acad = a;
+        if(a.orphan.length>=3) addSig(r,'low',`${a.orphan.length} atsauces tekstā bez avota sarakstā`,'Atsauces, kurām literatūras sarakstā nav atbilstoša ieraksta, var būt neuzmanība — vai arī izdomāti avoti (raksturīgi AI tekstiem). Palūdz parādīt šos avotus.', esc(a.orphan.slice(0,4).map(c=>c.fam+', '+c.year).join('; ')));
+        if(a.refsCount && a.cites && a.uncited.length>=Math.max(5,a.refsCount*0.4)) addSig(r,'low',`${a.uncited.length} no ${a.refsCount} saraksta avotiem tekstā nav citēti`,'Liela daļa avotu sarakstā nav izmantota tekstā — saraksts, iespējams, papildināts “apjomam”. Pajautā, kā konkrētie avoti izmantoti.','');
+      }
+    }
+  }catch(e){ console.warn('akadēmiskā pārbaude', e); }
   r.hashes.md5 = md5(buf); r.hashes.sha1 = await sha('SHA-1',buf); r.hashes.sha256 = await sha('SHA-256',buf);
   verdict(r);
   try{ const qg = qGroupsFor(r);
@@ -850,6 +861,7 @@ function renderCard(r){
       ${r.notes.map(n=>`<p class="hint">${I('alert','il')} ${esc(n)}</p>`).join('')}
       <details open><summary>AI pēdas un pazīmes <span class="cnt">(${sigs.length}${oks.length?' + '+oks.length+' patstāvīga darba':''})</span></summary>${sigHtml}</details>
       ${r.isLink?'':renderQBox(r)}
+      ${r.acad&&window.ACAD?`<details class="acadbox"><summary>${I('chart','sm')} Akadēmiskā darba pārbaude <span class="cnt">— ${r.acad.cites} atsauces · ${r.acad.refsCount} avoti${r.acad.orphan.length?' · <span class="badc">'+r.acad.orphan.length+' bez avota</span>':''}</span></summary>${ACAD.html(r.acad)}</details>`:''}
       ${r.style?`<details><summary>${I('chart','sm')} Satura un stila analīze <span class="cnt">${r.style.index!=null?'(indekss '+r.style.index+'/100)':''}</span></summary>${styleHtml(r.style)}</details>`:''}
       ${r.isLink?'':renderMsgBox(r)}
       ${r.isLink?'':`<details class="etbox"${r.etOpen?' open':''} data-i="${r.idx}" data-okey="etOpen"><summary>${I('scan','sm')} Pilna ExifTool analīze <span class="cnt">— ${r.exiftool?r.exiftool.count+' tagi':'visi metadati, arī video/audio'}</span></summary>${etHtml(r)}</details>`}
@@ -1145,6 +1157,31 @@ $('#ver').textContent = VERSION; { const vf=$('#ver-foot'); if(vf) vf.textConten
   const rows = meta.concat(TEXT_SIGNALS.map(s=>[s.lvl,s.t,s.d]));
   const L=LVL;
   $('#sigtable').innerHTML = '<tr><th>Līmenis</th><th>Pazīme</th><th>Ko tā nozīmē</th></tr>' + rows.map(r=>`<tr><td><span class="lvl ${r[0]}">${L[r[0]]}</span></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('');
+})();
+
+/* ---------------- Savienojums ar Terminālis paneli (cadet-tools/teaching-panel) ----------------
+   Panelis atver CHEAKER jaunā cilnē un nosūta darba failu ar postMessage. Fails paliek pārlūkā.
+   Rezultātu kopsavilkums tiek nosūtīts atpakaļ tikai tai lapai (un izcelsmei), kas failu atsūtīja. */
+(function(){
+  const okOrigin = o => o===location.origin || o==='https://cadet-tools.github.io' || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+  window.addEventListener('message', async ev=>{
+    const d = ev.data; if(!d || typeof d!=='object' || d.type!=='cheaker:file' || !okOrigin(ev.origin)) return;
+    if(!(d.buffer instanceof ArrayBuffer) || !d.name) return;
+    const src = ev.source, origin = ev.origin;
+    const file = new File([d.buffer], String(d.name).slice(0,200), {type:d.mime||'', lastModified:d.lastModified||Date.now()});
+    document.body.classList.add('from-panel');
+    try{ LOG.add('panel',{file:file.name, size:file.size}); }catch(e){}
+    await handleFiles([file]);
+    const r = results[results.length-1]; if(!r || !src) return;
+    const a = r.acad;
+    try{ src.postMessage({ type:'cheaker:result', id:d.id, name:r.name, at:new Date().toISOString(), level:r.level, score:r.score,
+      style: r.style ? r.style.index : null,
+      signals: r.signals.filter(x=>x.lvl!=='ok').slice(0,12).map(x=>({lvl:x.lvl, t:unhtml(x.t)})),
+      okSignals: r.signals.filter(x=>x.lvl==='ok').length,
+      acad: a ? { mainWords:a.mainWords, words:a.words, pagesEst:a.pagesEst, cites:a.cites, refs:a.refsCount, orphan:a.orphan.length, uncited:a.uncited.length, counts:a.counts } : null
+    }, origin); }catch(e){ console.warn('panelis', e); }
+  });
+  if(window.opener){ try{ window.opener.postMessage({type:'cheaker:ready', version:'2.5'}, '*'); }catch(e){} }
 })();
 
 // testiem
