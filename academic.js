@@ -9,7 +9,7 @@
    ========================================================= */
 (function (global) {
   'use strict';
-  const VERSION = '1.8';
+  const VERSION = '1.9';
   const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nrm = s => String(s || '').toLowerCase().replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   const wc = t => { t = String(t || '').trim(); return t ? (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length : 0; };
@@ -103,11 +103,13 @@
       for (const m of t.matchAll(/\(([^()]{3,300})\)/g)) m[1].split(';').forEach(p => {
         const ym = p.match(/(\d{4}[a-z]?|b\.\s?g\.|n\.d\.)/i); if (!ym) return;
         const yy = +ym[1].slice(0, 4); if (/^\d/.test(ym[1]) && (yy < 1800 || yy > 2100)) return;
-        const before = p.slice(0, ym.index); if (!before.trim() || before.split(/\s+/).length > 12) return;
+        const before = p.slice(0, ym.index); if (!before.trim() || before.split(/\s+/).length > 40) return;
         const names = namesOf(before); if (!names.length) return;
         out.push({ fam: names[0], names, year: ym[1].replace(/\s/g, ''), loc: l.loc, li, ctx: ctxOf(t, m.index, m[0].length) });
       });
-      for (const m of t.matchAll(narr)) { const names = namesOf(m[1]); if (names.length) out.push({ fam: names[0], names, year: m[2], loc: l.loc, li, ctx: ctxOf(t, m.index, m[0].length) }); }
+      // stāstījuma atsauce var pārlūzt rindā: “… Lloyd u.c.” ↵ “(2015) norāda”
+      const nx = lines[li + 1] ? ' ' + lines[li + 1].t.slice(0, 40) : '', tn = t + nx;
+      for (const m of tn.matchAll(narr)) { if (m.index >= t.length) continue; const names = namesOf(m[1]); if (names.length) out.push({ fam: names[0], names, year: m[2], loc: l.loc, li, ctx: ctxOf(tn, m.index, m[0].length) }); }
       numeric += (t.match(/\[\d+(?:[,–-]\s?\d+)*\]/g) || []).length;
     });
     const seen = new Set();
