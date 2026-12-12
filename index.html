@@ -102,21 +102,25 @@
     <span id="status" class="status" aria-live="polite"></span>
   </div>
 
-  <section id="summary" hidden>
-    <div class="sec-hd"><h2>Kopsavilkums</h2>
+  <div id="workspace" class="workspace" hidden>
+    <aside class="navside" aria-label="Darbu saraksts">
+      <div class="nav-hd"><b>Darbi</b><span id="navstats" class="small muted"></span></div>
+      <input id="navsearch" type="search" placeholder="Meklēt pēc nosaukuma…" aria-label="Meklēt darbu">
       <div class="filters" role="group" aria-label="Filtrs">
-        <button data-f="all" class="on">Visi</button><button data-f="AUGSTA">Augsta</button><button data-f="VIDĒJA">Vidēja</button><button data-f="ZEMA">Zema</button>
-      </div></div>
-    <div class="tablewrap"><table id="sumtable"></table></div>
-  </section>
-
-  <section id="similar" hidden>
-    <h2>Līdzības starp failiem</h2>
-    <p class="hint">Vienādi metadati vai liela teksta pārklāšanās var nozīmēt kopīgu avotu, kopīgu sagatavi vai norakstīšanu.</p>
-    <div id="simbody"></div>
-  </section>
-
-  <section id="results"></section>
+        <button data-f="all" class="on">Visi</button><button data-f="AUGSTA">Augsta</button><button data-f="VIDĒJA">Vidēja</button><button data-f="ZEMA">Nav būtisku</button>
+      </div>
+      <ol id="navlist"></ol>
+      <p class="navhint">N — nākamais · P — iepriekšējais · Esc — aizvērt</p>
+    </aside>
+    <div class="wsmain">
+      <details id="summary" class="panel"><summary>Kopsavilkuma tabula <span id="sumcount" class="cnt"></span></summary>
+        <div class="tablewrap"><table id="sumtable"></table></div></details>
+      <details id="similar" class="panel" hidden><summary>Līdzības starp failiem</summary>
+        <p class="hint">Vienādi metadati, viens Canva dizains vai liela teksta pārklāšanās var nozīmēt kopīgu avotu, kopīgu sagatavi vai norakstīšanu.</p>
+        <div id="simbody"></div></details>
+      <section id="results"></section>
+    </div>
+  </div>
 
   <div id="empty" class="empty">
     <div class="steps3">
@@ -139,6 +143,10 @@
       <li><b>Faila kartītē</b> sadaļa “AI un kopēšanas pazīmes” ir atvērta pirmā. Katrai pazīmei ir skaidrojums un <i>pierādījums</i> — teksta fragments ar izcēlumu un vieta (slaids/lappuse).</li>
       <li><b>Saturs — teksts</b> rāda visu tekstu pa slaidiem/lappusēm, arī <i>runātāja piezīmes</i> un attēlu aprakstus, kas uz ekrāna nav redzami.</li>
       <li><b>Saites</b> rāda arī <i>slēptās</i> saites, kas piesaistītas tekstam vai attēlam (tajās bieži paliek <code>utm_source=chatgpt.com</code>).</li>
+      <li><b>Sānu navigators</b> rāda visus darbus ar krāsu pēc līmeņa. Uzspied uz darba — atveras tā kartīte, iepriekšējā aizveras un tiek atzīmēta ar ✓ “skatīts”. Taustiņi <b>N</b>/<b>P</b> — nākamais/iepriekšējais, <b>Esc</b> — aizvērt. Meklē pēc nosaukuma un filtrē pēc līmeņa.</li>
+      <li><b>❓ Jautājumi sarunai</b> — katram darbam automātiski sagatavoti jautājumi: par darba tapšanu, par atrastajām pazīmēm, par sarežģītākajiem teikumiem un vārdiem no paša darba un faktu pārbaude ar atbildēm (kvadrātiekavās — tikai tev). Jautājumi ir rediģējami un kopējami.</li>
+      <li><b>📊 Satura un stila analīze</b> — stila indekss 0–100 no teksta īpašībām (“Jēdziens: skaidrojums” rindas, teikumu vienveidība, AI iecienītās frāzes, uzskaitījumi, domuzīmes, pēdiņas, cilvēka rakstības kļūdas). Katrs rādītājs ir redzams un paskaidrots.</li>
+      <li><b>Patstāvīga darba pazīmes</b> (zaļas) — ilgs rediģēšanas laiks, daudz saglabāšanas reižu, piezīmes pirmajā personā, rakstības kļūdas. Tās samazina punktus un palīdz neapvainot godīgu skolēnu.</li>
       <li><b>Saglabāt pārlūkā</b> — ieslēdz slēdzi, ja rezultātus vajag apskatīt vēlāk. Tie paliek tikai šajā pārlūkā un parādās atkal pēc lapas atvēršanas. Izslēdzot slēdzi, saglabātie dati tiek izdzēsti.</li>
       <li><b>Ziņa izglītojamajam</b> — katra faila kartītē ir sagatavots skaidrojums vienkāršā valodā ar atrastajām pazīmēm un vietām darbā. Teksts ir <i>rediģējams</i>: izlabo, ko vajag, un spied “Kopēt ziņu”. “Atjaunot sākotnējo” atgriež automātisko tekstu. Parakstu ievadi vienreiz laukā “Paraksts ziņām”.</li>
       <li><b>Eksportē</b> rezultātu JSON (arhīvam) vai drukā / saglabā PDF atskaiti.</li>
@@ -148,7 +156,7 @@
     <div class="legend">
       <div><span class="badge AUGSTA">AUGSTA</span><p>Vismaz 2 tiešas AI/rīka pēdas vai daudz netiešu. Ieteicama saruna ar autoru.</p></div>
       <div><span class="badge VIDĒJA">VIDĒJA</span><p>Viena tieša pēda vai vairākas netiešas. Pārbaudi ar jautājumiem par saturu.</p></div>
-      <div><span class="badge ZEMA">ZEMA</span><p>Būtisku pazīmju nav. Tas <u>nenozīmē</u>, ka darbs noteikti ir paša.</p></div>
+      <div><span class="badge ZEMA">NAV BŪTISKU</span><p>Būtisku AI pēdu nav. Tas <u>nenozīmē</u>, ka darbs noteikti ir paša — pārbaudi ar jautājumiem.</p></div>
     </div>
     <p class="callout"><b>Svarīgi:</b> pazīmes nav pierādījums. AI tekstu var pārrakstīt, metadatus — notīrīt. Rīks palīdz atrast, <i>ko pajautāt</i>. Lēmumu pieņem cilvēks pēc sarunas.</p>
 
@@ -173,6 +181,7 @@
     </ul>
 
     <h2>Jautājumi sarunai ar autoru</h2>
+    <p>Katra darba kartītē sadaļā “❓ Jautājumi sarunai” ir automātiski sagatavoti jautājumi tieši par šo darbu. Vispārīgi principi:</p>
     <ul>
       <li>“Ko nozīmē šis teikums tavā slaidā?” — izvēlies sarežģītāko formulējumu.</li>
       <li>“Kas ir šī saite? Kāpēc tajā ir <i>chatgpt.com</i>?”</li>
@@ -287,6 +296,7 @@
 <script src="lib/jszip.min.js"></script>
 <script src="lib/exifr.full.umd.js"></script>
 <script src="lib/xlsx.full.min.js"></script>
+<script src="analysis.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

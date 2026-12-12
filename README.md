@@ -16,6 +16,14 @@ Izstrādātājs: **[CADET.LV](https://cadet.lv)**
 | TXT, MD, CSV, HTML, RTF | teksts, saites, ģenerators |
 | Saites | Canva (ID, režīms), Google Slides/Docs (lejupielādes saites) |
 
+## Galvenās iespējas
+
+- **Sānu navigators** — visi darbi ar krāsu pēc līmeņa; atverot darbu, iepriekšējais aizveras un tiek atzīmēts ✓ “skatīts”; meklēšana, filtrs, taustiņi N/P/Esc
+- **❓ Jautājumi sarunai** — automātiski no darba satura: tapšana, atrastās pazīmes, sarežģītākie teikumi un vārdi, faktu pārbaude ar atbildēm instruktoram
+- **📊 Satura un stila analīze** — stila indekss 0–100 ar redzamiem rādītājiem (“Jēdziens: skaidrojums” rindas, teikumu vienveidība, AI frāzes, uzskaitījumi, domuzīmes, pēdiņas, cilvēka rakstības kļūdas)
+- **Patstāvīga darba pazīmes** — ilgs rediģēšanas laiks, revīzijas, Word sesijas, piezīmes 1. personā (samazina punktus, lai neapvainotu godīgus)
+- **Kopīgs Canva dizains** starp vairākiem darbiem (dizaina ID)
+
 ## Ko atklāj
 
 - `utm_source=chatgpt.com` saitēs (arī paslēptās saitēs zem teksta)
