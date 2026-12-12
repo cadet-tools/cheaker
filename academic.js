@@ -9,20 +9,23 @@
    ========================================================= */
 (function (global) {
   'use strict';
-  const VERSION = '1.1';
+  const VERSION = '1.3';
   const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nrm = s => String(s || '').toLowerCase().replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   const wc = t => { t = String(t || '').trim(); return t ? (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length : 0; };
   const nf = n => Number(n || 0).toLocaleString('lv-LV');
 
-  const REF_HEAD = /^(\d+\.?\s*)?(izmantot(ā|ās|ie|o)\s+(literatūra|literatūras|avoti|avotu|informācijas avoti)|literatūras (saraksts|un avotu saraksts)|avotu saraksts|bibliogrāfija|avoti|references|bibliography|literatūra)\b/i;
+  const REF_HEAD = /^(\d+\.?\s*)?(izmantot(ā|ās|ie|o)\s+(literatūra|literatūras|avoti|avotu|informācijas avoti|informācijas avotu)|literatūras (saraksts|un (informācijas )?avotu saraksts)|(informācijas )?avotu (un literatūras )?saraksts|informācijas avoti|bibliogrāfija|avoti|references|bibliography|works cited|literatūra)(\s+(un|and)\s+\p{L}+)*\s*(saraksts)?\s*$/iu;
   const APP_HEAD = /^(\d+\.?\s*)?(pielikum|annex|appendix)/i;
   const TOC_HEAD = /^(saturs|satura rādītājs|contents|table of contents)$/i;
   const FRONT_HEAD = /^(anotācija|abstract|kopsavilkums|summary|annotation|ievadvārdi|apliecinājums|pateicības)\b/i;
   const INTRO_HEAD = /^(\d+\.?\s*)?(ievads|introduction)\b/i;
   const CONCL_HEAD = /^(\d+\.?\s*)?(secinājumi|secinājumi un priekšlikumi|conclusions?)\b/i;
   const PROP_HEAD = /(priekšlikumi|ieteikumi|recommendations)\b/i;
-  const TOC_LINE = /(\.{4,}|…{2,}|\s{4,}|\t)\s*\d{1,3}\s*$/;
+  const TOC_LINE = /(\.{4,}|…{2,}|\s{4,}|\t)\s*\d{1,3}\s*$|(\.{6,}|…{3,}|(\.\s?){6,})/;
+  // PDF mēdz sadalīt virsrakstus: “I EVADS”, “I Z M A N T O T Ā S” → “IEVADS”
+  const fixCaps = t => /^(\p{Lu}\s){3,}\p{Lu}(\s|$)/u.test(t) ? t.replace(/(?<=\p{Lu}) (?=\p{Lu}(\s|$))/gu, '') : t.replace(/^(\d+\.?\s*)?(\p{Lu}) (\p{Lu}{2,})/u, '$1$2$3');
+  const KNOWN_HEAD = t => t.length <= 70 && !/\d\s*$/.test(t) && !TOC_LINE.test(t) && (REF_HEAD.test(t) || APP_HEAD.test(t) || TOC_HEAD.test(t) || FRONT_HEAD.test(t) || INTRO_HEAD.test(t) || CONCL_HEAD.test(t) || /^(\d+\.?\s*)?priekšlikumi$/i.test(t)) && !/[.,;:]$/.test(t) && t.split(/\s+/).length <= 8;
   const CAP = 'A-ZĀČĒĢĪĶĻŅŠŪŽÄÖÜÉ';
 
   function looksHead(t) {
@@ -49,10 +52,10 @@
       const lab = String(u.label || '');
       if (/^(Zemsvītras piezīmes|Beigu piezīmes|Komentāri)$/.test(lab)) return;
       const page = (lab.match(/^Lappuse (\d+)/) || [])[1];
-      if (u.section) out.push({ t: lab.replace(/\s\(\d+\)$/, ''), head: true, loc: lab });
+      if (u.section) { const ht = fixCaps(lab.replace(/\s\(\d+\)$/, '')); if (!TOC_LINE.test(ht)) out.push({ t: ht, head: true, loc: lab }); }
       String(u.text || '').split('\n').forEach(l => {
-        const t = l.replace(/\s+/g, ' ').trim(); if (!t) return;
-        out.push({ t, raw: l, head: !isWord && looksHead(t), loc: page ? `${page}. lpp.` : (u.section ? lab : '') });
+        const t = fixCaps(l.replace(/\s+/g, ' ').trim()); if (!t) return;
+        out.push({ t, raw: l, head: isWord ? KNOWN_HEAD(t) : looksHead(t), loc: page ? `${page}. lpp.` : (u.section ? lab : '') });
       });
     });
     return { lines: out, isWord };
@@ -67,6 +70,8 @@
       if (l.head) {
         if (TOC_LINE.test(l.t)) return;
         const k = kindOf(l.t);
+        // avotu sarakstā lielo burtu ieraksti (ISO: “JANSONE, R.”) nav virsraksti
+        if (cur.kind === 'refs' && k === 'main') { cur.lines.push({ ...l, head: false }); return; }
         inToc = k === 'toc';
         if (cur.lines.length || cur.kind !== 'front' || cur.title !== 'Sākums') secs.push(cur);
         cur = { title: l.t, kind: k, lines: [], loc: l.loc };
@@ -107,7 +112,7 @@
   /* ---------- 4. Avotu saraksts ---------- */
   function refEntries(sec, isWord) {
     const out = [];
-    const START = /^(\[\d+\]|\d+\.)?\s*(\p{Lu}[\p{L}'’\-]+(\s(von|van|de|der|da|di|le))?(\s\p{Lu}[\p{L}'’\-]+)?\s?,\s*(\p{Lu}\.|\p{Lu}\p{Ll}+[,.]?\s)|\p{Lu}{2,}[\p{Lu}'’\-]*\s?,|\p{Lu}[^.()]{2,120}\.?\s*\(\s?(1[89]|20)\d{2}|\p{Lu}[^.]{2,120}\.\s+\p{Lu}[^.]{2,200}\.\s+(1[89]|20)\d{2})/u;
+    const START = /^(\[\d+\]|\d+\.)?\s*(\p{Lu}[\p{L}'’\-]+(\s(von|van|de|der|da|di|le))?(\s\p{Lu}[\p{L}'’\-]+)?\s?,\s*(\p{Lu}\.|\p{Lu}\p{Ll}+[,.]?\s)|\p{Lu}[\p{L}'’\-]+\s(\p{Lu}\.\s?-?){1,3}(,|\s\p{Lu})|\p{Lu}{2,}[\p{Lu}'’\-]*\s?,|\p{Lu}[^.()]{2,120}\.?\s*\(\s?(1[89]|20)\d{2}|\p{Lu}[^.]{2,120}\.\s+\p{Lu}[^.]{2,200}\.\s+(1[89]|20)\d{2})/u;
     const strict = !isWord && sec.lines.filter(l => START.test(l.t)).length >= 3;
     sec.lines.forEach(l => {
       const t = l.t;
@@ -115,7 +120,7 @@
       const prev = out[out.length - 1];
       let isNew;
       if (isWord) isNew = t.length >= 12 || !prev;
-      else if (strict) isNew = START.test(t) || !prev;
+      else if (strict) isNew = !prev || (START.test(t) && !/[,:;–\-&]$|\b(and|un)$/.test(prev.t.trim()));
       else isNew = !prev || (/^(\[\d+\]|\d+\.)?\s*[\p{Lu}„"«]/u.test(t) && /([.)]|\d|\/\S*)$/.test(prev.t));
       if (isNew) out.push({ t, loc: l.loc }); else prev.t += (/[-‐]$/.test(prev.t) ? '' : ' ') + t;
     });
@@ -125,10 +130,10 @@
       return { ...x, body, first: body.split(/[,(.]/)[0].trim(), year, numbered: /^(\[\d+\]|\d+\.)\s/.test(x.t) };
     });
   }
-  const y4 = y => String(y || '').slice(0, 4);
+  const y4 = y => /^\d/.test(String(y || '')) ? String(y).slice(0, 4) : 'bg';
   function citeMatches(c, r) {
     if (!r.year || y4(c.year) !== y4(r.year)) return false;
-    const sfxC = String(c.year).slice(4), sfxR = String(r.year).slice(4); if (sfxC && sfxR && sfxC !== sfxR) return false;
+    const sfxC = /^\d/.test(c.year) ? String(c.year).slice(4) : '', sfxR = /^\d/.test(r.year) ? String(r.year).slice(4) : ''; if (sfxC && sfxR && sfxC !== sfxR) return false;
     const body = nrm(r.body);
     return (c.names || [c.fam]).some(n => n.length >= 2 && new RegExp('(^|[^a-z])' + nrm(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z]|$)').test(body));
   }
@@ -217,8 +222,11 @@
     const ct = citations(mainLines);
     // Atsauces bez avota un necitēti avoti
     const og = {};
-    if (refs.length) ct.list.filter(c => !refs.some(r => citeMatches(c, r))).forEach(c => { const k = nrm(c.fam) + '#' + c.year; if (og[k]) og[k].n++; else og[k] = { ...c, n: 1 }; });
-    const uncited = ct.list.length ? refs.filter(r => r.year && !ct.list.some(c => citeMatches(c, r))) : [];
+    const refsText = nrm(refs.map(r => r.body).join(' \u0001 '));
+    const nearMatch = c => (c.names || [c.fam]).some(n => { if (n.length < 3) return false; const nn = nrm(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); const yy = /^\d/.test(c.year) ? String(c.year).slice(0, 4) : 'b\\.\\s?g'; return new RegExp(`(^|[^a-z])${nn}[^\\u0001]{0,400}?${yy}|${yy}[^\\u0001]{0,60}?${nn}`).test(refsText); });
+    if (refs.length) ct.list.filter(c => !refs.some(r => citeMatches(c, r)) && !nearMatch(c)).forEach(c => { const k = nrm(c.fam) + '#' + c.year; if (og[k]) og[k].n++; else og[k] = { ...c, n: 1 }; });
+    const authorYear = ct.list.length >= Math.max(5, refs.length * 0.15);
+    const uncited = authorYear ? refs.filter(r => r.year && !ct.list.some(c => citeMatches(c, r))) : [];
     // Struktūra
     const has = re => secs.some(s => re.test(s.title));
     const introText = iIntro >= 0 ? secs[iIntro].lines.map(l => l.t).join(' ') : '';
@@ -246,7 +254,7 @@
     const res = {
       version: VERSION, isWord, words, mainWords, pagesEst: Math.round(mainWords / 300 * 10) / 10,
       sections, cites: ct.list.length, numericCites: ct.numeric, refsCount: refs.length,
-      orphan: Object.values(og).sort((a, b) => b.n - a.n), uncited: uncited.map(r => ({ t: r.t, loc: r.loc })),
+      authorYear, orphan: Object.values(og).sort((a, b) => b.n - a.n), uncited: uncited.map(r => ({ t: r.t, loc: r.loc })),
       refIssues: ri, structure, captions: cap, typo,
       mainText: mainLines.map(l => l.t).join('\n'),
     };
@@ -299,7 +307,7 @@
       <div class="ac-grp"><span class="ac-grp-l">Darba daļas</span><div class="ac-pills">${okS.filter(x => !x.sub).map(pill).join('')}</div></div>
       ${okS.some(x => x.sub) ? `<div class="ac-grp"><span class="ac-grp-l">Ievadā atrasts</span><div class="ac-pills">${okS.filter(x => x.sub).map(x => pill({ ...x, label: x.label.replace('Ievadā — ', '') })).join('')}</div></div>` : ''}
       <h4>Atsauces tekstā ↔ avotu saraksts</h4>
-      ${!a.refsCount ? `<p class="ac-note">Avotu saraksts netika atrasts (meklēts virsraksts “Izmantotie avoti”, “Literatūras saraksts”, “Bibliogrāfija”, “References”).</p>` : !a.cites ? `<p class="ac-note">Tekstā netika atrastas atsauces formā (Autors, gads). ${a.numericCites ? 'Darbā izmantotas numurētas atsauces [n] — tām salīdzināšana nenotiek.' : ''}</p>` : `
+      ${!a.refsCount ? `<p class="ac-note">Avotu saraksts netika atrasts (meklēts virsraksts “Izmantotie avoti”, “Literatūras saraksts”, “Bibliogrāfija”, “References”).</p>` : !a.cites || a.authorYear === false ? `<p class="ac-note">Tekstā atrastas tikai ${a.cites} atsauces formā (Autors, gads) — darbā, visticamāk, izmantotas <b>zemsvītras piezīmes vai numurētas atsauces [n]</b>. Šādam stilam automātiska salīdzināšana ar avotu sarakstu netiek veikta — pārbaudi pats, vai katram avotam ir atsauce.</p>` : `
       <div class="ac-list">
         <div class="ac-it"><span class="ac-tag ${a.orphan.length ? 'ac-err' : 'ac-ok'}">${a.orphan.length}</span> <b>atsauces tekstā, kurām nav atrasts avots sarakstā</b><div class="ac-rows">${a.orphan.slice(0, 15).map(c => `<div class="ac-row"><span class="ac-tag">${e(c.loc || '—')}</span><b>${e((c.names || [c.fam]).slice(0, 2).join(', '))}${(c.names || []).length > 2 ? ' u. c.' : ''}, ${e(c.year)}</b><span class="ac-n">${c.n > 1 ? c.n + '×' : ''}</span><i title="${e(c.ctx)}">${e(c.ctx)}</i></div>`).join('')}</div>${a.orphan.length > 15 ? `<div class="ac-ex">… un vēl ${a.orphan.length - 15}</div>` : ''}</div>
         <div class="ac-it"><span class="ac-tag ${a.uncited.length ? 'ac-warn' : 'ac-ok'}">${a.uncited.length}</span> <b>avoti sarakstā, uz kuriem tekstā nav atrasta atsauce</b>${exHtml(a.uncited.slice(0, 12))}${a.uncited.length > 12 ? `<div class="ac-ex">… un vēl ${a.uncited.length - 12}</div>` : ''}</div>
