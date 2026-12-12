@@ -22,6 +22,8 @@ Izstrādātājs: **[CADET.LV](https://cadet.lv)**
 - **❓ Jautājumi sarunai** — blokos (A tapšana, B pazīmes, C saturs, D faktu pārbaude ar atbildēm); atzīmes ✓/✗ sarunas laikā, labošana, dzēšana, savi jautājumi; automātiski no darba satura: tapšana, atrastās pazīmes, sarežģītākie teikumi un vārdi, faktu pārbaude ar atbildēm instruktoram
 - **📊 Satura un stila analīze** — stila indekss 0–100 ar redzamiem rādītājiem (“Jēdziens: skaidrojums” rindas, teikumu vienveidība, AI frāzes, uzskaitījumi, domuzīmes, pēdiņas, cilvēka rakstības kļūdas)
 - **Patstāvīga darba pazīmes** — ilgs rediģēšanas laiks, revīzijas, Word sesijas, piezīmes 1. personā (samazina punktus, lai neapvainotu godīgus)
+- **Mapju ielāde ar progresa joslu** — poga vai ievilkšana, ietver apakšmapes, izlaiž sistēmas failus; pēc ielādes neviens darbs neatveras automātiski
+- **Vairāku darbu atzīmēšana un dzēšana**
 - **Darba skatītājs ar iezīmēm** — darbs atveras pārlūkā, analizētās vietas iekrāsotas, sānu saraksts pārlec uz vietu
 - **Valoda un loģika** — Hunspell latviešu pareizrakstība, valodas noteikšana (franc), leksikas rādītāji, atkārtojumi, pretrunīgi fakti
 - **HTML pirmkoda AI pazīmes** — dizaina uzdevuma komentāri, ģenerēta koda struktūra

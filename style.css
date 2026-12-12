@@ -498,3 +498,16 @@ button.dangerish:not(:disabled):hover{background:color-mix(in srgb,var(--high) 1
 #sumtable .selc{width:28px;text-align:center}
 #cf-text{white-space:pre-line}
 @media print{.selbar,.nsel,#sumtable .selc{display:none!important}}
+
+/* mapes ielāde un progress */
+.drop-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 0}
+.drop-row button{display:inline-flex;align-items:center;gap:7px}
+.progress{margin:14px 0 4px;padding:12px 14px;border:1px solid var(--accent);border-radius:12px;background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.pg-top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.pg-top #pg-cancel{margin-left:auto}
+.pg-bar{height:10px;border-radius:6px;background:var(--bg2);overflow:hidden}
+.pg-bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 60%,#fff));border-radius:6px;transition:width .25s ease}
+.pg-file{margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.loading-files #drop,body.loading-files #btn-folder{opacity:.55;pointer-events:none}
+@media print{.progress,.drop-row{display:none!important}}
+.kind .fpath{display:inline-flex;align-items:center;gap:4px;color:var(--accent)}

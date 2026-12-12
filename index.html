@@ -53,6 +53,7 @@
     <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 10.5 13.5"/><path d="M21 3l-6.5 18-4-7.5L3 9.5 21 3z"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z"/><path d="M9.8 9.6a2.3 2.3 0 0 1 4.4.9c0 1.5-2.2 2-2.2 3.2"/><path d="M12 16.6h.01"/></symbol>
     <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><rect x="5" y="11" width="3.2" height="6" rx="1"/><rect x="10.4" y="6" width="3.2" height="11" rx="1"/><rect x="15.8" y="13" width="3.2" height="4" rx="1"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M12 11v5"/><path d="m9.5 13.5 2.5 2.5 2.5-2.5"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></symbol>
     <symbol id="i-print" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V4h10v5"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6H7z"/><path d="M17 12h.01"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
@@ -107,9 +108,20 @@
     <input id="file" type="file" multiple hidden>
     <svg class="logo logo-drop" viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-cheaker"/></svg>
     <span class="drop-big">Ievelc failus šeit vai <u>izvēlies no datora</u></span>
-    <span class="drop-small">Vari ievilkt vairākus uzreiz · arī ielīmēt ar Ctrl+V</span>
+    <span class="drop-small">Vari ievilkt vairākus failus vai veselas mapes · arī ielīmēt ar Ctrl+V</span>
     <span class="chips"><i>PPTX</i><i>PPT</i><i>DOCX</i><i>DOC</i><i>XLSX</i><i>XLS</i><i>PDF</i><i>JPG</i><i>PNG</i><i>HEIC</i><i>WEBP</i><i>TXT</i><i>MD</i><i>CSV</i><i>HTML</i><i>RTF</i></span>
   </label>
+  <input id="folder" type="file" webkitdirectory directory multiple hidden>
+  <div class="drop-row">
+    <button type="button" id="btn-folder"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg> Ielādēt mapi</button>
+    <span class="small muted">Ielādē visus atbalstītos failus no mapes un tās apakšmapēm (sistēmas un pagaidu faili tiek izlaisti).</span>
+  </div>
+
+  <div id="progress" class="progress" hidden aria-live="polite">
+    <div class="pg-top"><b id="pg-title">Pārbauda…</b><span id="pg-count" class="small"></span><span id="pg-eta" class="small muted"></span><button type="button" id="pg-cancel" class="mini">Apturēt</button></div>
+    <div class="pg-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="pg-fill"></span></div>
+    <div id="pg-file" class="small muted pg-file"></div>
+  </div>
 
   <form id="linkform" class="linkform">
     <input id="link" type="url" inputmode="url" placeholder="…vai ielīmē saiti: Canva, Google Slides / Docs, cita">
@@ -174,6 +186,7 @@
       <li><b>Faila kartītē</b> sadaļa “AI un kopēšanas pazīmes” ir atvērta pirmā. Katrai pazīmei ir skaidrojums un <i>pierādījums</i> — teksta fragments ar izcēlumu un vieta (slaids/lappuse).</li>
       <li><b>Saturs — teksts</b> rāda visu tekstu pa slaidiem/lappusēm, arī <i>runātāja piezīmes</i> un attēlu aprakstus, kas uz ekrāna nav redzami.</li>
       <li><b>Saites</b> rāda arī <i>slēptās</i> saites, kas piesaistītas tekstam vai attēlam (tajās bieži paliek <code>utm_source=chatgpt.com</code>).</li>
+      <li><b>Mapes ielāde</b> — poga “Ielādēt mapi” vai mapes ievilkšana ielādē visus atbalstītos failus arī no apakšmapēm. Ielādes laikā redzama progresa josla ar atlikušo laiku; “Apturēt” pārtrauc pēc pašreizējā faila. Pēc ielādes neviens darbs netiek atvērts automātiski — atver pats no saraksta.</li>
       <li><b>Vairāku darbu atzīmēšana</b> — sānu sarakstā vai kopsavilkuma tabulā atzīmē rūtiņas (Shift+klikšķis atzīmē diapazonu). “Atzīmēt visus” ņem vērā izvēlēto filtru un meklēšanu, “Skatītos” atzīmē jau apskatītos darbus. “Dzēst (N)” pēc apstiprinājuma noņem visus atzīmētos uzreiz.</li>
       <li><b>Skatīt darbu ar iezīmēm</b> — poga kartītē atver pašu darbu pārlūkā (slaidi, PDF lapas, Word teksts, HTML prezentācija) un iekrāso vietas, kuras rīks analizēja: AI pazīmes (sarkans), stila pazīmes (oranžs), loģikas/faktu neatbilstības (violets), pareizrakstība (zils), jautājumu citāti (zaļš). Sānā ir saraksts — klikšķis pārlec uz vietu. Esc aizver.</li>
       <li><b>Valoda un loģika</b> — latviešu pareizrakstība (Hunspell ar latviešu vārdnīcu), valodas noteikšana katrai rindkopai (franc), leksikas bagātība (MTLD, unikālie vārdi), teikumu garums, saikļi, atkārtoti teikumi, pretrunīgi gadi/vietas/skaitļi, kategoriski apgalvojumi bez avota. Ļoti maz kļūdu garā tekstā ir vāja AI pazīme; dabiskas kļūdas — cilvēka pazīme.</li>

@@ -623,14 +623,59 @@ async function analyzeFile(file){
   return r;
 }
 
-async function handleFiles(list){
-  const files=[...list]; if(!files.length) return;
+const SUPPORTED_EXT = new Set('pptx ppt pptm potx docx doc docm dotx xlsx xls xlsm csv pdf jpg jpeg png heic heif webp gif bmp tif tiff avif txt md rtf html htm odt odp ods key pages json xml svg mp4 mov m4a mp3 wav'.split(' '));
+const isJunk = f => { const n=f.name||''; const path=(f._path||f.webkitRelativePath||n); return /^(\.|~\$)/.test(n) || /^(thumbs\.db|desktop\.ini|\.ds_store)$/i.test(n) || /(^|\/)(__MACOSX|\.git|node_modules)\//.test(path); };
+const extOf = n => (String(n).match(/\.([^.\/]+)$/)||['',''])[1].toLowerCase();
+let loadCancel = false, loading = false;
+async function entriesToFiles(items){
+  const out=[];
+  const walk = async (entry, path) => {
+    if(!entry) return;
+    if(entry.isFile){ const f = await new Promise((res)=>entry.file(res, ()=>res(null))); if(f){ try{ f._path = path + f.name; }catch(e){} out.push(f); } }
+    else if(entry.isDirectory){ const rd=entry.createReader(); let batch;
+      do{ batch = await new Promise((res)=>rd.readEntries(res, ()=>res([]))); for(const e of batch) await walk(e, path + entry.name + '/'); } while(batch.length); }
+  };
+  const entries = [...items].map(it=>it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+  for(const e of entries) await walk(e, '');
+  return { files: out, hadDir: entries.some(e=>e.isDirectory) };
+}
+function progress(i, n, name, t0){
+  const box=$('#progress'); box.hidden=false;
+  const pct = n ? Math.round(i*100/n) : 0;
+  $('#pg-fill').style.width = pct+'%'; box.querySelector('.pg-bar').setAttribute('aria-valuenow', pct);
+  $('#pg-title').textContent = loadCancel ? 'Aptur…' : `Pārbauda ${pct}%`;
+  $('#pg-count').textContent = `${i} no ${n}`;
+  const el=(performance.now()-t0)/1000; const eta = i>0 ? el/i*(n-i) : null;
+  $('#pg-eta').textContent = eta!=null && n-i>0 ? `· atlicis ~${eta<60?Math.max(1,Math.round(eta))+' s':Math.round(eta/60)+' min'}` : '';
+  $('#pg-file').textContent = name ? 'Tagad: '+name : '';
+}
+async function handleFiles(list, opts={}){
+  let files=[...list]; if(!files.length) return;
+  if(loading){ $('#status').textContent='Vēl notiek iepriekšējā ielāde — pagaidi vai apturi to.'; return; }
+  let skipped=0;
+  if(opts.folder){ const before=files.length; files = files.filter(f=>!isJunk(f) && SUPPORTED_EXT.has(extOf(f.name))); skipped = before-files.length;
+    files.sort((a,b)=>String(a._path||a.webkitRelativePath||a.name).localeCompare(String(b._path||b.webkitRelativePath||b.name),'lv')); }
+  if(!files.length){ $('#status').textContent = skipped ? `Mapē nav atbalstītu failu (izlaisti ${skipped}).` : 'Nav failu.'; return; }
+  loading=true; loadCancel=false; const t0=performance.now(); const start=results.length; let done=0, failed=0;
+  document.body.classList.add('loading-files');
+  progress(0, files.length, files[0].name, t0);
   for(let i=0;i<files.length;i++){
-    $('#status').innerHTML = `<svg class="logo" viewBox="0 0 64 64"><use href="#ico-cheaker"/></svg> Pārbauda ${i+1}/${files.length}: ${esc(files[i].name)}…`;
-    const r = await analyzeFile(files[i]); r.idx = results.length; results.push(r); save(r);
+    if(loadCancel) break;
+    const f=files[i], rel=f._path||f.webkitRelativePath||'';
+    progress(i, files.length, rel||f.name, t0);
+    $('#status').innerHTML = `<svg class="logo" viewBox="0 0 64 64"><use href="#ico-cheaker"/></svg> Pārbauda ${i+1}/${files.length}…`;
+    try{
+      const r = await analyzeFile(f); if(rel && rel!==f.name) r.path = rel; r.idx = results.length; results.push(r); save(r); done++;
+    }catch(e){ console.warn(e); failed++; }
+    if(i%8===7 || i===files.length-1) await new Promise(r=>setTimeout(r,0));
   }
-  $('#status').textContent = `Gatavs — ${results.length} ${pl(results.length,'fails','faili')}.`;
-  const firstNew = results.length - files.length; renderAll(); if(results[firstNew]) openCard(firstNew,{keep:true});
+  progress(done+failed, files.length, '', t0);
+  const cancelled = loadCancel; loading=false; loadCancel=false; document.body.classList.remove('loading-files');
+  setTimeout(()=>{ $('#progress').hidden=true; }, 1200);
+  if(opts.folder) LOG.add('folder-load',{files:files.length, done, failed, skipped, cancelled, ms:Math.round(performance.now()-t0)});
+  $('#status').textContent = `${cancelled?'Apturēts':'Gatavs'} — pievienoti ${done}${failed?`, kļūdas ${failed}`:''}${skipped?`, izlaisti ${skipped} neatbalstīti/sistēmas`:''}. Sarakstā ${results.length} ${pl(results.length,'fails','faili')}.`;
+  renderAll();
+  const firstCard = document.getElementById('card'+start); if(firstCard) document.querySelector('#workspace').scrollIntoView({behavior:'smooth', block:'start'});
 }
 
 /* ---------------- Līdzības ---------------- */
@@ -667,7 +712,7 @@ function renderAll(){
   if(openIdx!=null && !results[openIdx]) openIdx=null;
   const c = l => results.filter(r=>r.level===l).length, seen = results.filter(r=>r.visited).length;
   $('#navstats').innerHTML = `${results.length} ${pl(results.length,'fails','faili')} · <span class="t-h">${c('AUGSTA')}</span> · <span class="t-m">${c('VIDĒJA')}</span> · <span class="t-z">${c('ZEMA')}</span> · skatīti ${seen}`;
-  $('#navlist').innerHTML = results.map(r=>`<li class="navi ${r.level}${r.visited?' visited':''}${openIdx===r.idx?' active':''}" data-i="${r.idx}"${!navVisible(r)?' hidden':''} title="${esc(r.name)}">
+  $('#navlist').innerHTML = results.map(r=>`<li class="navi ${r.level}${r.visited?' visited':''}${openIdx===r.idx?' active':''}" data-i="${r.idx}"${!navVisible(r)?' hidden':''} title="${esc(r.path||r.name)}">
       <input type="checkbox" class="nsel" data-i="${r.idx}"${r.sel?' checked':''} aria-label="Atzīmēt ${esc(r.name)}"><span class="dot"></span><span class="nm">${esc(r.name)}</span>${r.style&&r.style.index!=null?`<span class="si" title="Stila indekss">${r.style.index}</span>`:''}<span class="chk">${r.visited?I('check'):''}</span></li>`).join('');
   $('#sumtable').innerHTML = '<tr><th class="selc"><input type="checkbox" class="tsel-all" title="Atzīmēt visus redzamos" aria-label="Atzīmēt visus redzamos"></th><th>Fails</th><th>AI pēdas</th><th>Stils</th><th>Galvenā pazīme</th><th>Autors</th><th>Lietotne</th><th>Rediģ. laiks</th><th></th></tr>' +
     results.map(r=>{ const f=r.facts||{}; const top=r.signals.find(s=>s.lvl!=='info'&&s.lvl!=='ok')||r.signals.find(s=>s.lvl==='ok')||r.signals[0];
@@ -677,7 +722,7 @@ function renderAll(){
   $('#results').innerHTML = results.map(renderCard).join('');
   syncSel();
 }
-function navVisible(r){ return (filter==='all'||r.level===filter) && (!navQuery || r.name.toLowerCase().includes(navQuery)); }
+function navVisible(r){ return (filter==='all'||r.level===filter) && (!navQuery || (r.path||r.name).toLowerCase().includes(navQuery)); }
 function applyVisibility(){ results.forEach(r=>{ const v=navVisible(r);
   document.querySelectorAll(`.navi[data-i="${r.idx}"],#sumtable tr[data-i="${r.idx}"],#card${r.idx}`).forEach(el=>el.hidden=!v); }); syncSel(); }
 function syncState(){
@@ -910,7 +955,7 @@ function renderCard(r){
   return `<article class="card ${r.level}${openIdx===r.idx?' open':''}${r.visited&&openIdx!==r.idx?' visited':''}" id="card${r.idx}" data-i="${r.idx}"${!navVisible(r)?' hidden':''}>
     <header class="card-hd" data-toggle="${r.idx}">
       <span class="chev">${I('chev-r')}</span>
-      <div class="hd-main"><h3>${esc(r.name)}</h3><div class="kind">${esc(r.kind)}${r.size?' · '+fmtSize(r.size):''}${keyline?' · '+keyline:''}</div></div>
+      <div class="hd-main"><h3>${esc(r.name)}</h3><div class="kind">${r.path&&r.path.includes('/')?`<span class="fpath">${I('folder','xs')} ${esc(r.path.slice(0,r.path.lastIndexOf('/')))}</span> · `:''}${esc(r.kind)}${r.size?' · '+fmtSize(r.size):''}${keyline?' · '+keyline:''}</div></div>
       <div class="verdict"><span class="seen">${r.visited?I('check','xs')+' skatīts':''}</span><span class="badge ${r.level}">${r.isLink?'SAITE':'AI pēdas: '+lbl(r.level)}</span><button class="del del-card icon-del" data-i="${r.idx}" title="Dzēst šo failu no saraksta" aria-label="Dzēst">${I('trash')}</button></div>
     </header>
     <div class="card-body">
@@ -944,7 +989,13 @@ function renderCard(r){
 const drop=$('#drop'), input=$('#file');
 drop.addEventListener('dragover',e=>{e.preventDefault(); drop.classList.add('over');});
 drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
-drop.addEventListener('drop',e=>{e.preventDefault(); drop.classList.remove('over'); handleFiles(e.dataTransfer.files);});
+drop.addEventListener('drop',async e=>{ e.preventDefault(); drop.classList.remove('over');
+  const items=e.dataTransfer.items; const plain=[...e.dataTransfer.files];
+  if(items && items.length && items[0].webkitGetAsEntry){ const {files, hadDir} = await entriesToFiles(items); if(files.length) return handleFiles(files, {folder:hadDir}); }
+  handleFiles(plain); });
+$('#btn-folder').addEventListener('click', ()=>$('#folder').click());
+$('#folder').addEventListener('change', e=>{ const fs=[...e.target.files]; e.target.value=''; handleFiles(fs, {folder:true}); });
+$('#pg-cancel').addEventListener('click', ()=>{ if(loading){ loadCancel=true; $('#pg-title').textContent='Aptur…'; } });
 drop.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); input.click(); } });
 input.addEventListener('change',()=>{ handleFiles(input.files); input.value=''; });
 document.addEventListener('paste',e=>{ if(e.target.tagName==='INPUT') return; const fs=e.clipboardData&&e.clipboardData.files; if(fs&&fs.length) handleFiles(fs); });
@@ -1140,7 +1191,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.6.1 · 2026-12-12';
+const VERSION = '2.7.0 · 2026-12-12';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
