@@ -1,6 +1,6 @@
 /* =========================================================
    ACAD — akadēmiska darba pārbaude (kopīgs modulis)
-   Izmanto CHEAKER (cadet-tools/cheaker) un Terminālis (cadet-tools/teaching-panel).
+   Izmanto CHEAKER (cadet-tools/cheaker) un WriteVibe (cadet-tools/WriteVibe).
    Ieeja: units = [{label, text, section?}] — Word nodaļas vai PDF lappuses.
    Pārbauda: apjomu pa nodaļām, struktūru, atsauces tekstā ↔ avotu sarakstu,
    avotu saraksta kvalitāti, tabulu/attēlu numerāciju, noformējuma sīkumus.
@@ -9,7 +9,7 @@
    ========================================================= */
 (function (global) {
   'use strict';
-  const VERSION = '1.6';
+  const VERSION = '1.7';
   const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nrm = s => String(s || '').toLowerCase().replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   const wc = t => { t = String(t || '').trim(); return t ? (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length : 0; };
@@ -97,7 +97,9 @@
     const out = []; let numeric = 0;
     const narr = new RegExp(`((?:${NAME})(?:(?:\\s?,\\s|\\s(?:un|&|and)\\s)(?:${NAME})){0,3})(?:\\s(?:u\\.\\s?c\\.|et\\sal\\.))?\\s\\((\\d{4}[a-z]?)(?:[,;:][^)]*)?\\)`, 'gu');
     lines.forEach((l, li) => {
-      const t = l.t.replace(/(\d{4})\s+([a-z])(?=\s*[);,])/g, '$1$2');
+      let t0 = l.t; const open = (t0.match(/\(/g) || []).length - (t0.match(/\)/g) || []).length;
+      if (open > 0 && lines[li + 1]) { const nx = lines[li + 1].t, k = nx.indexOf(')'); if (k >= 0 && k < 200 && !nx.slice(0, k).includes('(')) t0 = t0 + ' ' + nx.slice(0, k + 1); }
+      const t = t0.replace(/(\d{4})\s+([a-z])(?=\s*[);,])/g, '$1$2');
       for (const m of t.matchAll(/\(([^()]{3,300})\)/g)) m[1].split(';').forEach(p => {
         const ym = p.match(/(\d{4}[a-z]?|b\.\s?g\.|n\.d\.)/i); if (!ym) return;
         const yy = +ym[1].slice(0, 4); if (/^\d/.test(ym[1]) && (yy < 1800 || yy > 2100)) return;
@@ -128,9 +130,23 @@
       else isNew = !prev || (/^(\[\d+\]|\d+\.)?\s*[\p{Lu}„"«]/u.test(t) && /([.)]|\d|\/\S*)$/.test(prev.t));
       if (isNew) out.push({ t, loc: l.loc }); else prev.t += (/[-‐]$/.test(prev.t) ? '' : ' ') + t;
     });
+    // PDF numurētos sarakstos nākamā ieraksta numurs mēdz “pielipt” iepriekšējā rindas beigās (“… 176 lpp. 42. Valsts …”)
+    const numbered = out.filter(x => /^\d{1,3}\.\s/.test(x.t) || /\s\d{1,3}\.\s*$/.test(x.t) || /\s\d{1,3}\.\s+[\p{Lu}„"«]/u.test(x.t)).length >= Math.max(3, out.length * 0.2);
+    const split = []; let last = 0;
+    if (numbered) out.forEach(x => {
+      const lead = x.t.match(/^(\d{1,3})\.\s/); if (lead) last = +lead[1];
+      let s = x.t, cut;
+      const re = /\s(\d{1,3})\.\s+(?=(?:van |de |von |der )?[\p{Lu}„"«])/gu; let m, from = 0; const parts = [];
+      while ((m = re.exec(s))) { const n = +m[1], exp = (last || split.length + parts.length + 1) + 1; if (n >= 2 && Math.abs(n - exp) <= 2 && n > last) { parts.push(s.slice(from, m.index)); from = m.index + 1; last = n; } }
+      parts.push(s.slice(from));
+      parts.forEach((p, i) => { p = p.replace(/\s\d{1,3}\.\s*$/, '').trim(); if (p.length >= 4) split.push({ t: p, loc: x.loc }); });
+      cut = s.match(/\s(\d{1,3})\.\s*$/); if (cut && +cut[1] > last && +cut[1] - last <= 3) last = +cut[1] - 1;
+    });
+    if (numbered) { out.length = 0; out.push(...split); }
     return out.map(x => {
       const body = x.t.replace(/^(\[\d+\]|\d+\.)\s*/, '');
-      const year = ((body.replace(/(\d{4})\s([a-z])\b(?=[).,])/g, '$1$2')).match(/\b(1[89]\d{2}|20\d{2})[a-z]?\b/) || [])[0] || (/(b\.\s?g\.|n\.d\.)/i.test(body) ? 'b. g.' : '');
+      const yb = body.replace(/\[(skatīts|cited|viewed|accessed|aplūkots)[^\]]*\]?/gi, ' ');
+      const year = /\[?b\.\s?g\.[a-z]?\]?/i.test(yb) && !/\(\s*(1[89]|20)\d{2}/.test(yb) ? 'b. g.' : ((yb.replace(/(\d{4})\s([a-z])\b(?=[).,])/g, '$1$2')).match(/\b(1[89]\d{2}|20\d{2})[a-z]?\b/) || [])[0] || (/(b\.\s?g\.|n\.d\.)/i.test(body) ? 'b. g.' : '');
       return { ...x, body, first: body.split(/[,(.]/)[0].trim(), year, numbered: /^(\[\d+\]|\d+\.)\s/.test(x.t) };
     });
   }
@@ -310,7 +326,7 @@
     const res = {
       version: VERSION, isWord, words, mainWords, pagesEst: Math.round(mainWords / 300 * 10) / 10,
       sections, chapters, cites: ct.list.length, numericCites: ct.numeric, refsCount: refs.length,
-      authorYear, orphan: Object.values(og).sort((a, b) => b.n - a.n), uncited: uncited.map(r => ({ t: r.t, loc: r.loc })),
+      authorYear, orphan: Object.values(og).sort((a, b) => b.n - a.n), uncited: uncited.map(r => ({ t: r.t, loc: r.loc })), refList: refs.map(r => ({ t: r.body, year: r.year, loc: r.loc })),
       refIssues: ri, structure, captions: cap, typo, lang,
       mainText: mainLines.map(l => l.t).join('\n'),
     };
@@ -386,5 +402,5 @@
     </div>`;
   }
 
-  global.ACAD = { VERSION, analyze, html, isAcademic, css: CSS };
+  global.ACAD = { VERSION, analyze, html, isAcademic, citations, css: CSS };
 })(typeof window !== 'undefined' ? window : globalThis);

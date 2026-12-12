@@ -595,7 +595,7 @@ async function analyzeFile(file){
   if(r.units.some(u=>(u.text||'').trim())){
     try{ r.lab = await languageAnalysis(r); applyLanguage(r); }catch(e){ console.warn('valoda', e); LOG.add('error',{stage:'language', file:file.name, message:String(e.message||e)}); }
   }
-  // Akadēmiska darba pārbaude (academic.js — kopīgs ar Terminālis paneli)
+  // Akadēmiska darba pārbaude (academic.js — kopīgs ar WriteVibe paneli)
   try{
     if(window.ACAD && !r.isLink && (/Word|PDF/.test(r.kind||'') || (r.sniff&&r.sniff.fam==='text'))){
       const a = ACAD.analyze(r.units);
@@ -1320,7 +1320,7 @@ $('#ver').textContent = VERSION; LOG.add('session',{ua:navigator.userAgent.repla
   $('#sigtable').innerHTML = '<tr><th>Līmenis</th><th>Pazīme</th><th>Ko tā nozīmē</th></tr>' + rows.map(r=>`<tr><td><span class="lvl ${r[0]}">${L[r[0]]}</span></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('');
 })();
 
-/* ---------------- Savienojums ar Terminālis paneli (cadet-tools/teaching-panel) ----------------
+/* ---------------- Savienojums ar WriteVibe paneli (cadet-tools/WriteVibe) ----------------
    Panelis atver CHEAKER jaunā cilnē un nosūta darba failu ar postMessage. Fails paliek pārlūkā.
    Rezultātu kopsavilkums tiek nosūtīts atpakaļ tikai tai lapai (un izcelsmei), kas failu atsūtīja. */
 (function(){
