@@ -147,12 +147,12 @@ function scanText(r){
     const hits=[];
     for(const p of parts){ s.re.lastIndex=0; let m; while((m=s.re.exec(p.text))){ hits.push({where:p.where, sn:snippet(p.text, m.index, m[0].length)}); if(m[0].length===0) s.re.lastIndex++; if(hits.length>40) break; } }
     if(hits.length >= (s.min||1)){
-      const ev = hits.slice(0,4).map(h=>`[${esc(h.where)}] ${h.sn}`).join('\n') + (hits.length>4?`\n… vēl ${hits.length-4}`:'');
+      const ev = hits.slice(0,4).map(h=>`<span class="evl" data-where="${esc(h.where)}"><a class="goto" title="Atvērt šo vietu darbā">[${esc(h.where)}]</a> ${h.sn}</span>`).join('\n') + (hits.length>4?`\n… vēl ${hits.length-4}`:'');
       addSig(r, s.lvl, s.t + (hits.length>1?` (${hits.length}×)`:''), s.d, ev);
     }
   }
   // Kirilica latīņu vārdā (jaukts raksts) — kopēšanas pazīme
-  const mixed=[]; for(const p of parts){ const re=/[A-Za-zĀ-ž]+[Ѐ-ӿ]+[A-Za-zĀ-ž]*|[Ѐ-ӿ]+[A-Za-zĀ-ž]+/g; let m; while((m=re.exec(p.text))&&mixed.length<6){ if(/[a-zā-ž]/i.test(m[0])) mixed.push(`[${esc(p.where)}] ${snippet(p.text,m.index,m[0].length)}`); } }
+  const mixed=[]; for(const p of parts){ const re=/[A-Za-zĀ-ž]+[Ѐ-ӿ]+[A-Za-zĀ-ž]*|[Ѐ-ӿ]+[A-Za-zĀ-ž]+/g; let m; while((m=re.exec(p.text))&&mixed.length<6){ if(/[a-zā-ž]/i.test(m[0])) mixed.push(`<span class="evl" data-where="${esc(p.where)}"><a class="goto" title="Atvērt šo vietu darbā">[${esc(p.where)}]</a> ${snippet(p.text,m.index,m[0].length)}</span>`); } }
   if(mixed.length) addSig(r,'low','Kirilicas burti latviešu vārdā', 'Vārdā sajaukti latīņu un krievu burti (piem., “patriotismа”). Tas rodas, rakstot ar krievu tastatūru vai kopējot no krieviska avota — nav AI pierādījums.', mixed.join('\n'));
   r.text = parts.map(p=>p.text).join('\n');
 }
@@ -320,7 +320,22 @@ async function docxContent(r, zip, read){
   const NS_W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const paraText = d => [...d.getElementsByTagNameNS(NS_W,'p')].map(p=>paraJoin(p,NS_W,'t')).filter(s=>s.trim()).join('\n');
   const doc = xml(await read('word/document.xml'));
-  r.units.push({label:'Dokumenta teksts', text:paraText(doc)});
+  // stili -> virsrakstu noteikšana, dokuments tiek dalīts pa nodaļām
+  const smap = {}; const stx = await read('word/styles.xml');
+  if(stx){ [...xml(stx).getElementsByTagNameNS(NS_W,'style')].forEach(st=>{ const id=st.getAttributeNS(NS_W,'styleId')||st.getAttribute('w:styleId'); const nm=st.getElementsByTagNameNS(NS_W,'name')[0]; const ol=st.getElementsByTagNameNS(NS_W,'outlineLvl')[0];
+    smap[id] = { name:((nm&&(nm.getAttributeNS(NS_W,'val')||nm.getAttribute('w:val')))||'').toLowerCase(), ol: ol? +(ol.getAttributeNS(NS_W,'val')||ol.getAttribute('w:val')) : null }; }); }
+  const isHead = p => { const ps=p.getElementsByTagNameNS(NS_W,'pStyle')[0]; const id=ps&&(ps.getAttributeNS(NS_W,'val')||ps.getAttribute('w:val')); const st=smap[id]||{name:(id||'').toLowerCase(),ol:null};
+    if(/^(heading|virsraksts)\s?[1-3]$|^title$|^nosaukums$/.test(st.name.replace(/\s+/g,' ')) || /^(heading|virsraksts)[1-3]$/i.test(id||'')) return true;
+    const ol=p.getElementsByTagNameNS(NS_W,'outlineLvl')[0]; const lvl = ol ? +(ol.getAttributeNS(NS_W,'val')||ol.getAttribute('w:val')) : st.ol; return lvl!=null && lvl<=2; };
+  const body = doc.getElementsByTagNameNS(NS_W,'body')[0] || doc;
+  const parts=[]; let cur={label:'Sākums', lines:[]}; const seenL={};
+  for(const p of body.getElementsByTagNameNS(NS_W,'p')){ const t=paraJoin(p,NS_W,'t'); if(!t.trim()) continue;
+    if(isHead(p) && t.trim().length<160){ if(cur.lines.length) parts.push(cur); let lab=t.trim().replace(/\s+/g,' ').slice(0,70); if(seenL[lab]){ seenL[lab]++; lab+=` (${seenL[lab]})`; } else seenL[lab]=1; cur={label:lab, lines:[], head:true}; }
+    else cur.lines.push(t); }
+  if(cur.lines.length) parts.push(cur);
+  if(parts.length<=1) r.units.push({label:'Dokumenta teksts', text:(parts[0]?parts[0].lines:[]).join('\n')});
+  else parts.forEach(pt=>r.units.push({label:pt.label, text:pt.lines.join('\n'), section:true}));
+  if(parts.length>1) addMeta(r,'Saturs','Nodaļas (pēc virsrakstiem)', parts.length);
   for(const [p,l] of [['word/footnotes.xml','Zemsvītras piezīmes'],['word/endnotes.xml','Beigu piezīmes'],['word/comments.xml','Komentāri']]){ const x=await read(p); if(x){ const t=paraText(xml(x)); if(t.trim()) r.units.push({label:l, text:t}); } }
   // labojumu autori
   const authors = new Set(); [...doc.getElementsByTagNameNS(NS_W,'ins'),...doc.getElementsByTagNameNS(NS_W,'del')].forEach(e=>{ const a=e.getAttributeNS(NS_W,'author')||e.getAttribute('w:author'); if(a) authors.add(a); });
@@ -331,7 +346,7 @@ async function docxContent(r, zip, read){
   const st = await read('word/settings.xml');
   if(st){ const n = (st.match(/<w:rsid w:val=/g)||[]).length + (st.match(/<w:rsidRoot /g)||[]).length;
     addMeta(r,'Saturs','Word rediģēšanas sesijas (rsid)', n);
-    const wc = words(r.units[0].text);
+    const wc = r.units.reduce((a,u)=>a+words(u.text||''),0);
     if(n<=2 && wc>300) addSig(r,'low','Garš teksts ar 1–2 rediģēšanas sesijām',`Dokumentā ${wc} vārdi, bet Word to saglabājis tikai ${n} sesijās — teksts, visticamāk, ielīmēts vienā piegājienā.`, `rsid = ${n}`);
     if(n===0) addSig(r,'med','Nav Word rediģēšanas sesiju (rsid)','Word katrā saglabāšanā pievieno rsid. To trūkums nozīmē, ka dokuments nav saglabāts Word programmā (ģenerēts vai eksportēts).','');
   } else addSig(r,'med','Nav word/settings.xml','Dokumentam trūkst Word iestatījumu faila — tipiski ģenerētiem (python-docx u.c.) vai citu programmu eksportētiem failiem.','');
@@ -520,7 +535,7 @@ function verdict(r){
 
 const FILES = new Map();
 async function analyzeFile(file){
-  const r = newResult(file.name, file.size); FILES.set(r.id, file);
+  const r = newResult(file.name, file.size); FILES.set(r.id, file); const t0 = performance.now();
   const buf = await file.arrayBuffer(); const u8 = new Uint8Array(buf);
   r.sniff = sniff(u8, file.name);
   r.lastModifiedFS = file.lastModified ? fmtDate(file.lastModified) : '';
@@ -536,7 +551,7 @@ async function analyzeFile(file){
     const ext=(file.name.split('.').pop()||'').toLowerCase();
     const expect={pptx:'zip',docx:'zip',xlsx:'zip',ppt:'ole',doc:'ole',xls:'ole',pdf:'pdf',jpg:'img',jpeg:'img',png:'img',webp:'img',heic:'img'}[ext];
     if(expect && expect!==r.sniff.fam) addSig(r,'low','Faila paplašinājums neatbilst saturam',`Nosaukumā .${ext}, bet saturs ir: ${r.sniff.label}. Fails pārdēvēts.`, '');
-  }catch(e){ console.error(e); r.notes.push('Kļūda analīzē: '+e.message); }
+  }catch(e){ console.error(e); r.notes.push('Kļūda analīzē: '+e.message); LOG.add('error',{stage:'analyze', file:file.name, kind:r.kind, message:String(e.message||e), stack:String(e.stack||'').slice(0,900)}); }
   scanText(r);
   try{
     r.style = styleAnalysis(r);
@@ -549,6 +564,10 @@ async function analyzeFile(file){
   }catch(e){ console.warn('stils', e); }
   r.hashes.md5 = md5(buf); r.hashes.sha1 = await sha('SHA-1',buf); r.hashes.sha256 = await sha('SHA-256',buf);
   verdict(r);
+  try{ const qg = qGroupsFor(r);
+    LOG.add('analyze', {file:r.name, size:r.size, kind:r.kind, ms:Math.round(performance.now()-t0), level:r.level, score:r.score, style:r.style?r.style.index:null, words:r.style?r.style.words:null,
+      units:r.units.length, contentUnits: contentUnits(r).length, signals:r.signals.map(x=>x.lvl+': '+unhtml(x.t)), questions:Object.fromEntries(qg.map(g=>[g.id,g.items.length])),
+      styleIndicators: r.style&&r.style.indicators ? r.style.indicators.map(i=>i.label+'='+i.n.toFixed(2)) : null, notes:r.notes, facts:{app:(r.facts||{}).app, totalTime:(r.facts||{}).totalTime} }); }catch(e){}
   return r;
 }
 
@@ -709,11 +728,12 @@ function renderQBox(r){
   const groups = g.map((grp,gi)=>`<section class="qgroup q-${grp.id}" data-g="${gi}">
       <header><span class="qtag">${grp.id}</span><b>${esc(grp.title)}</b><span class="cnt">${grp.items.length}</span><button class="q-copy-g" data-g="${gi}" title="Kopēt šī bloka jautājumus">${I('copy')} Kopēt</button></header>
       <p class="qhint">${esc(grp.hint)}</p>
-      <ol>${grp.items.map((it,k)=>`<li class="qitem${it.st?' st-'+it.st:''}" data-g="${gi}" data-k="${k}">
+      <ol>${grp.items.map((it,k)=>{ const loc = it.w || (it.q.match(/\(([^()]{3,90})\)/)||[])[1]; const hasLoc = loc && r.units.some(u=>u.label===loc);
+        return `<li class="qitem${it.st?' st-'+it.st:''}" data-g="${gi}" data-k="${k}">
           <span class="qtext" contenteditable="true" spellcheck="true">${esc(it.q)}</span>
           ${it.a?`<span class="qans" title="Pareizā atbilde — redzama tikai tev">atbilde: <b>${esc(it.a)}</b></span>`:''}
-          <span class="qbtns"><button class="q-sum${it.inSum?' on':''}" title="${it.inSum?'Izņemt no kopsavilkuma':'Iekļaut kopsavilkumā izglītojamajam'}" aria-label="Kopsavilkumā">${I('send')}</button><button class="q-st ok" data-st="ok" title="Atbildēja pareizi" aria-label="Atbildēja">${I('check')}</button><button class="q-st bad" data-st="bad" title="Neatbildēja / lasīja no ekrāna" aria-label="Neatbildēja">${I('x')}</button><button class="q-del" title="Dzēst jautājumu" aria-label="Dzēst">${I('trash')}</button></span>
-        </li>`).join('')}</ol>
+          <span class="qbtns">${hasLoc?`<button class="q-goto" data-where="${esc(loc)}" title="Atvērt vietu darbā: ${esc(loc)}" aria-label="Atvērt vietu">${I('eye')}</button>`:''}<button class="q-unclear" title="Atzīmēt kā neskaidru jautājumu (žurnālam, rīka uzlabošanai)" aria-label="Neskaidrs">${I('flag')}</button><button class="q-sum${it.inSum?' on':''}" title="${it.inSum?'Izņemt no kopsavilkuma':'Iekļaut kopsavilkumā izglītojamajam'}" aria-label="Kopsavilkumā">${I('send')}</button><button class="q-st ok" data-st="ok" title="Atbildēja pareizi" aria-label="Atbildēja">${I('check')}</button><button class="q-st bad" data-st="bad" title="Neatbildēja / lasīja no ekrāna" aria-label="Neatbildēja">${I('x')}</button><button class="q-del" title="Dzēst jautājumu" aria-label="Dzēst">${I('trash')}</button></span>
+        </li>`; }).join('')}</ol>
       <form class="q-add" data-g="${gi}"><input type="text" placeholder="+ Pievienot savu jautājumu un Enter" aria-label="Pievienot jautājumu"></form>
     </section>`).join('');
   return `<details class="qbox"${r.qOpen?' open':''} data-i="${r.idx}" data-okey="qOpen"><summary>${I('chat','sm')} Jautājumi sarunai <span class="cnt">— ${st.n} jautājumi${st.ok+st.bad?` · <span class="okc">${I('check','xs')} ${st.ok}</span> · <span class="badc">${I('x','xs')} ${st.bad}</span>`:''}</span></summary>
@@ -768,9 +788,10 @@ async function runExifTool(r, btn){
     const tags = Object.assign({}, (res.data||[])[0]||{}); delete tags.SourceFile;
     for(const k of Object.keys(tags)) if(/^System:/.test(k)) delete tags[k];
     r.exiftool = { at:new Date().toISOString(), count:Object.keys(tags).length, tags };
-    etSignals(r); verdict(r); r.etOpen = true; renderAll(); syncState();
+    const before = r.signals.length; etSignals(r); verdict(r); r.etOpen = true; renderAll(); syncState();
+    LOG.add('exiftool', {file:r.name, tags:r.exiftool.count, newSignals:r.signals.length-before, level:r.level});
     $('#status').textContent = `ExifTool: ${r.exiftool.count} tagi failam „${r.name}”.`;
-  }catch(e){ console.error(e); btn.disabled=false; btn.innerHTML = I('alert')+' Neizdevās: '+esc(e.message||e)+' — mēģināt vēlreiz'; }
+  }catch(e){ console.error(e); LOG.add('error',{stage:'exiftool', file:r.name, message:String(e.message||e)}); btn.disabled=false; btn.innerHTML = I('alert')+' Neizdevās: '+esc(e.message||e)+' — mēģināt vēlreiz'; }
 }
 function etSignals(r){
   const t = r.exiftool.tags; const AIRE = /\b(midjourney|dall[·\-\s]?e|stable ?diffusion|comfyui|automatic1111|firefly|openai|chatgpt|gpt-4o|gpt-image|sora|imagen|gemini|leonardo\.ai|ideogram|flux(\.1)?|runwayml|trainedAlgorithmicMedia|compositeWithTrainedAlgorithmicMedia|ai[- ]generated|made with ai)\b/i;
@@ -801,13 +822,14 @@ function renderCard(r){
   const f=r.facts||{};
   const counts = l => r.signals.filter(s=>s.lvl===l).length;
   const sigs = r.signals.filter(s=>s.lvl!=='ok'), oks = r.signals.filter(s=>s.lvl==='ok');
-  const sigRow = s => `<div class="sig"><span class="lvl ${s.lvl}">${LVL[s.lvl]}</span><span class="t">${s.t}</span><span class="d">${s.d}</span>${s.ev?`<span class="ev">${s.ev}</span>`:''}</div>`;
+  const sigRow = s => `<div class="sig"><span class="lvl ${s.lvl}">${LVL[s.lvl]}</span><span class="t">${s.t}<button class="sig-fb${s.wrong?' on':''}" data-t="${esc(unhtml(s.t))}" title="Atzīmēt kā kļūdainu pazīmi (žurnālam, rīka uzlabošanai)" aria-label="Kļūdaina pazīme">${I('flag')}</button></span><span class="d">${s.d}</span>${s.ev?`<span class="ev">${s.ev}</span>`:''}</div>`;
   const sigHtml = (sigs.length ? sigs.map(sigRow).join('') : '<p class="hint">AI vai kopēšanas pēdas nav atrastas. Tas nenozīmē, ka darbs noteikti ir paša — izmanto jautājumus sarunai.</p>')
     + (oks.length ? `<div class="okbox"><b>Patstāvīga darba pazīmes</b>${oks.map(sigRow).join('')}</div>` : '');
   let metaHtml=''; let lastSec='';
   for(const [sec,k,v,flag] of r.meta){ if(sec!==lastSec){ metaHtml+=`<div class="sec">${esc(sec)}</div>`; lastSec=sec; } metaHtml+=`<div>${esc(k)}</div><div class="${flag==='flag'?'flag':''}">${/^https?:\/\//.test(String(v))?`<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(v)}</a>`:esc(v)}</div>`; }
   const units = r.units.filter(u=>(u.text||'').trim()||u.notes);
-  const unitHtml = units.map(u=>`<div class="unit"><h4>${esc(u.label)}</h4><pre>${esc(u.text||'')}</pre>${u.alts&&u.alts.length?`<div class="hint">Attēlu apraksti: ${esc(u.alts.join(' | '))}</div>`:''}${u.notes?`<div class="notes"><b>Runātāja piezīmes:</b> ${esc(u.notes)}</div>`:''}</div>`).join('');
+  const isPdf = /PDF/.test(r.kind||'');
+  const unitHtml = units.map(u=>`<div class="unit" data-label="${esc(u.label)}"><h4>${esc(u.label)}${isPdf && FILES.has(r.id) && /^Lappuse \d+$/.test(u.label)?` <button class="pg-render" data-p="${u.label.split(' ')[1]}">${I('eye')} Rādīt lappusi</button>`:''}</h4><pre>${esc(u.text||'')}</pre>${u.alts&&u.alts.length?`<div class="hint">Attēlu apraksti: ${esc(u.alts.join(' | '))}</div>`:''}${u.notes?`<div class="notes"><b>Runātāja piezīmes:</b> ${esc(u.notes)}</div>`:''}</div>`).join('');
   const linkHtml = r.links.length ? '<div class="tablewrap"><table><tr><th>Kur</th><th>Saite</th></tr>'+r.links.map(l=>`<tr><td>${esc(l.where)}</td><td class="mono"><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.url)}</a></td></tr>`).join('')+'</table></div>' : '';
   const mediaHtml = r.media.length ? '<div class="media">'+r.media.map(m=>`<figure>${m.url?`<img src="${m.url}" alt="" loading="lazy">`:''}<figcaption>${esc(m.name)} · ${fmtSize(m.size)}${m.info&&m.info.ai.length?' · <b class="flag">AI pazīmes</b>':''}${m.info&&Object.keys(m.info.fields).length?`<br><span title="${esc(Object.entries(m.info.fields).map(([k,v])=>k+': '+v).join('\n'))}">metadati: ${Object.keys(m.info.fields).length} lauki (uzvirzi)</span>`:''}</figcaption></figure>`).join('')+'</div>' : '';
   const tech = `<div class="kv"><div>Faila izmērs</div><div>${fmtSize(r.size)} (${r.size} B)</div><div>Noteiktais formāts</div><div>${esc(r.sniff?r.sniff.label:'')}</div><div>Pirmie baiti</div><div class="mono">${esc(r.sniff?r.sniff.hex:'')}</div><div>Faila datums (diskā)</div><div>${esc(r.lastModifiedFS||'')}</div><div>MD5</div><div class="mono">${r.hashes.md5||''}</div><div>SHA-1</div><div class="mono">${r.hashes.sha1||''}</div><div>SHA-256</div><div class="mono">${r.hashes.sha256||''}</div></div>`;
@@ -831,12 +853,16 @@ function renderCard(r){
       ${r.style?`<details><summary>${I('chart','sm')} Satura un stila analīze <span class="cnt">${r.style.index!=null?'(indekss '+r.style.index+'/100)':''}</span></summary>${styleHtml(r.style)}</details>`:''}
       ${r.isLink?'':renderMsgBox(r)}
       ${r.isLink?'':`<details class="etbox"${r.etOpen?' open':''} data-i="${r.idx}" data-okey="etOpen"><summary>${I('scan','sm')} Pilna ExifTool analīze <span class="cnt">— ${r.exiftool?r.exiftool.count+' tagi':'visi metadati, arī video/audio'}</span></summary>${etHtml(r)}</details>`}
-      ${unitHtml?`<details><summary>Saturs — teksts <span class="cnt">(${units.length})</span></summary>${unitHtml}</details>`:''}
+      ${unitHtml?`<details class="contentbox"${r.contentOpen?' open':''} data-i="${r.idx}" data-okey="contentOpen"><summary>Saturs — teksts <span class="cnt">(${units.length})</span></summary>${unitHtml}</details>`:''}
       ${metaHtml?`<details><summary>Metadati <span class="cnt">(${r.meta.length})</span></summary><div class="kv">${metaHtml}</div></details>`:''}
       ${linkHtml?`<details><summary>Saites <span class="cnt">(${r.links.length})</span></summary>${linkHtml}</details>`:''}
       ${mediaHtml?`<details><summary>Attēli un mediji <span class="cnt">(${r.media.length})</span></summary>${mediaHtml}</details>`:''}
       ${r.thumb?`<details><summary>Priekšskatījums</summary><img class="thumb" src="${r.thumb}" alt=""></details>`:''}
       ${r.isLink?'':`<details><summary>Tehniskā informācija (kontrolsummas)</summary>${tech}</details>`}
+      ${r.isLink?'':`<details class="fbbox" data-i="${r.idx}"><summary>${I('flag','sm')} Atsauksme rīka uzlabošanai <span class="cnt">— ieraksta žurnālā${r.fb?' · '+(r.fb==='ok'?'precīzs':'kļūdains'):''}</span></summary>
+        <div class="fbrow"><button class="fb-btn${r.fb==='ok'?' on ok':''}" data-v="ok">${I('check')} Rezultāts precīzs</button><button class="fb-btn${r.fb==='bad'?' on bad':''}" data-v="bad">${I('x')} Rezultāts kļūdains</button></div>
+        <textarea class="fb-text" rows="3" placeholder="Kas bija nepareizi vai trūka? Piem.: “jautājums C2 nesaprotams”, “nepamanīja, ka teksts kopēts no …”, “pazīme X ir kļūdaina”.">${esc(r.fbText||'')}</textarea>
+        <div class="msg-actions"><button class="primary fb-save">${I('check')} Saglabāt žurnālā</button><span class="msg-state"></span></div></details>`}
       <div class="cardnav"><button data-go="-1">${I('chev-l')} Iepriekšējais</button><span class="muted small">taustiņi N / P</span><button data-go="1">Nākamais ${I('chev-r')}</button></div>
     </div>
   </article>`;
@@ -854,7 +880,7 @@ $('#linkform').addEventListener('submit',e=>{ e.preventDefault(); const v=$('#li
 $('#btn-clear').addEventListener('click', async ()=>{ if(!results.length) return;
   const edited = results.filter(r=>r.msgEdited).length;
   if(!await confirmBox('Dzēst visus rezultātus?', `No saraksta tiks ${pl(results.length,'noņemts','noņemti')} ${results.length} ${pl(results.length,'fails','faili')}${edited?` un ${edited} ${pl(edited,'rediģēta ziņa','rediģētas ziņas')}`:''}${persistOn()?', arī no pārlūkā saglabātajiem datiem':''}. Faili tavā datorā netiek mainīti.`, 'Dzēst visus')) return;
-  results.forEach(freeUrls); results.length=0; renderAll(); if(persistOn()) Store.clear().catch(()=>{}); $('#status').textContent='Saraksts ir tukšs.'; });
+  LOG.add('clear-all',{count:results.length}); results.forEach(freeUrls); results.length=0; renderAll(); if(persistOn()) Store.clear().catch(()=>{}); $('#status').textContent='Saraksts ir tukšs.'; });
 $('#btn-print').addEventListener('click',()=>{ document.querySelectorAll('#results details').forEach(d=>d.open=true); document.body.classList.add('printing'); window.print(); setTimeout(()=>document.body.classList.remove('printing'),500); });
 $('#btn-json').addEventListener('click',()=>{
   const data = results.map(r=>({name:r.name,size:r.size,kind:r.kind,level:r.level,score:r.score,facts:r.facts,signals:r.signals.map(s=>({level:s.lvl,title:s.t,detail:s.d.replace(/<[^>]+>/g,''),evidence:s.ev.replace(/<[^>]+>/g,'')})),metadata:r.meta.map(([s,k,v])=>({section:s,key:k,value:v})),links:r.links,zip:r.zip,hashes:r.hashes,content:r.units.map(u=>({label:u.label,text:u.text,notes:u.notes||''})),notes:r.notes,style:r.style||null,questions:r.isLink?'':qFor(r),message:r.isLink?'':msgFor(r)}));
@@ -884,6 +910,100 @@ async function restore(){
   }catch(e){ $('#status').textContent='Saglabātos datus neizdevās nolasīt: '+e.message; }
 }
 
+/* ---------------- Darbību un analīzes žurnāls ---------------- */
+const LOG = {
+  key:'cheaker-log',
+  on(){ try{ return localStorage.getItem('cheaker-log-off')!=='1'; }catch(e){ return false; } },
+  items(){ try{ return JSON.parse(localStorage.getItem(this.key)||'[]'); }catch(e){ return []; } },
+  add(type, data={}){ if(!this.on()) return; const it=this.items(); it.push({t:new Date().toISOString(), v:(()=>{ try{ return VERSION.split(' ')[0]; }catch(e){ return '?'; } })(), type, ...data}); while(it.length>2000) it.shift();
+    try{ localStorage.setItem(this.key, JSON.stringify(it)); }catch(e){ it.splice(0, Math.ceil(it.length/2)); try{ localStorage.setItem(this.key, JSON.stringify(it)); }catch(_){} }
+    const tab=document.getElementById('tab-zurnals'); if(tab && !tab.hidden) renderLog(); },
+  clear(){ try{ localStorage.removeItem(this.key); }catch(e){} },
+};
+window.addEventListener('error', e => LOG.add('error', {stage:'window', message:String(e.message||''), source:(e.filename||'').split('/').pop(), line:e.lineno}));
+window.addEventListener('unhandledrejection', e => LOG.add('error', {stage:'promise', message:String((e.reason&&e.reason.message)||e.reason||'')}));
+function anonEntry(e, map){
+  const o = {...e}; const nm = n => { if(!n) return n; if(!map.has(n)) map.set(n, 'F'+md5(new TextEncoder().encode(n).buffer).slice(0,6)); return map.get(n); };
+  if(o.file) o.file = nm(o.file);
+  for(const k of ['q','from','to','ev']) if(typeof o[k]==='string') o[k] = o[k].replace(/„[^”]*”/g,'„…”');
+  if(o.text) o.text = `[${o.text.length} rakstzīmes]`;
+  if(Array.isArray(o.signals)) o.signals = o.signals.map(x=>x.replace(/„[^”]*”/g,'„…”'));
+  return o;
+}
+function exportLog(){
+  const anon = $('#log-anon') ? $('#log-anon').checked : true; const map = new Map();
+  const entries = LOG.items().map(e=>anon?anonEntry(e,map):e);
+  const data = { tool:'CHEAKER', version:VERSION, exported:new Date().toISOString(), anonymized:anon,
+    env:{ ua:navigator.userAgent, lang:navigator.language, screen:`${screen.width}x${screen.height}`, theme:document.documentElement.getAttribute('data-theme') }, entries };
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})); a.download=`cheaker-zurnals-${new Date().toISOString().slice(0,10)}.json`; a.click();
+  LOG.add('log-export', {anonymized:anon, entries:entries.length});
+}
+const LOGT = {analyze:'Analīze', error:'Kļūda', exiftool:'ExifTool', goto:'Atvērta vieta', 'q-mark':'Atzīme', 'q-del':'Jautājums dzēsts', 'q-add':'Jautājums pievienots', 'q-edit':'Jautājums labots', 'q-unclear':'Neskaidrs jautājums', 'q-reset':'Jautājumi atjaunoti', 'sum-q':'Kopsavilkuma jautājums', 'msg-edit':'Kopsavilkums labots', copy:'Kopēšana', 'file-del':'Fails dzēsts', 'clear-all':'Viss notīrīts', feedback:'Atsauksme', 'signal-wrong':'Kļūdaina pazīme', 'log-export':'Žurnāls eksportēts'};
+function renderLog(){
+  const it = LOG.items(); const box=$('#logbody'); if(!box) return;
+  const cnt = {}; it.forEach(e=>cnt[e.type]=(cnt[e.type]||0)+1);
+  $('#logstats').innerHTML = `${it.length} ieraksti · ` + Object.entries(cnt).map(([k,v])=>`${esc(LOGT[k]||k)}: ${v}`).join(' · ');
+  const det = e => { const skip=new Set(['t','v','type','file']); return Object.entries(e).filter(([k])=>!skip.has(k)).map(([k,v])=>`${k}: ${esc(Array.isArray(v)?v.join('; '):typeof v==='object'?JSON.stringify(v):String(v)).slice(0,220)}`).join(' · '); };
+  box.innerHTML = it.length ? '<div class="tablewrap"><table class="logtab"><tr><th>Laiks</th><th>Notikums</th><th>Fails</th><th>Detaļas</th></tr>' + it.slice(-300).reverse().map(e=>`<tr class="lt-${esc(e.type)}"><td class="nowrap">${esc(fmtDate(e.t))}</td><td><span class="lchip">${esc(LOGT[e.type]||e.type)}</span></td><td>${esc(e.file||'')}</td><td class="small">${det(e)}</td></tr>`).join('') + '</table></div>' : '<p class="hint">Žurnāls ir tukšs.</p>';
+}
+
+/* ---------------- Vietas atvēršana darbā ---------------- */
+const escRe = t => t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function clearHits(card){ card.querySelectorAll('mark.hit').forEach(m=>{ m.replaceWith(document.createTextNode(m.textContent)); }); card.querySelectorAll('.unit.flash').forEach(u=>u.classList.remove('flash')); card.querySelectorAll('pre,.notes').forEach(el=>el.normalize()); }
+function highlightIn(el, quote){
+  if(!el || !quote) return null;
+  const q = quote.replace(/[„”“"]/g,'').replace(/\s*…\s*$/,'').trim(); const words = q.split(/\s+/).filter(Boolean); if(!words.length) return null;
+  for(const n of [Math.min(8,words.length), 5, 3]){
+    const re = new RegExp(words.slice(0,n).map(escRe).join('[\\s\\u00a0]+'), 'i');
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let node;
+    while((node = walker.nextNode())){ const m = node.data.match(re); if(m){ const range=document.createRange(); range.setStart(node, m.index); range.setEnd(node, m.index+m[0].length); const mk=document.createElement('mark'); mk.className='hit'; range.surroundContents(mk); return mk; } }
+  }
+  return null;
+}
+async function openLocation(r, where, quote){
+  const card = document.getElementById('card'+r.idx); if(!card) return;
+  if(openIdx!==r.idx) openCard(r.idx,{keep:true});
+  const box = card.querySelector('details.contentbox'); if(!box) return; box.open = true; r.contentOpen = true;
+  clearHits(card);
+  const unit = [...box.querySelectorAll('.unit')].find(u=>u.dataset.label===where); if(!unit) return;
+  unit.classList.add('flash');
+  let mk = highlightIn(unit.querySelector('pre'), quote) || highlightIn(unit.querySelector('.notes'), quote);
+  (mk||unit).scrollIntoView({behavior:'smooth', block:'center'});
+  if(/^Lappuse \d+$/.test(where) && FILES.has(r.id) && !unit.querySelector('canvas')) renderPdfPage(r, unit, +where.split(' ')[1], quote);
+  LOG.add('goto', {file:r.name, where, found: !!mk});
+}
+const pdfDocs = new Map();
+async function renderPdfPage(r, unit, pno, quote){
+  try{
+    const lib = await loadPdfJs();
+    let doc = pdfDocs.get(r.id); if(!doc){ const buf = new Uint8Array(await FILES.get(r.id).arrayBuffer()); doc = await lib.getDocument({data:buf}).promise; pdfDocs.set(r.id, doc); }
+    const page = await doc.getPage(pno); const vp = page.getViewport({scale:1.4});
+    const c = document.createElement('canvas'); c.width=vp.width; c.height=vp.height; c.className='pgcanvas';
+    const ctx = c.getContext('2d'); await page.render({canvasContext:ctx, viewport:vp}).promise;
+    if(quote){ const q = quote.replace(/[„”“"]/g,'').replace(/\s*…\s*$/,'').toLowerCase().replace(/\s+/g,' ').slice(0,60); const tc = await page.getTextContent();
+      ctx.fillStyle='rgba(255,210,0,.38)';
+      for(const it of tc.items){ const st=(it.str||'').toLowerCase().trim(); if(st.length<4) continue; if(q.includes(st) || (st.length>14 && st.includes(q.slice(0,20)))){ const t = lib.Util.transform(vp.transform, it.transform); const h = Math.hypot(t[2],t[3]); ctx.fillRect(t[4], t[5]-h, it.width*vp.scale, h*1.15); } } }
+    unit.appendChild(c);
+  }catch(e){ LOG.add('error',{stage:'pdf-page', file:r.name, message:String(e.message||e)}); }
+}
+document.addEventListener('click', e => {
+  const card = e.target.closest('.card'); if(!card) return; const r = results[+card.dataset.i];
+  const g = e.target.closest('.goto'); if(g){ e.preventDefault(); const l=g.closest('.evl'); const mk=l&&l.querySelector('mark'); openLocation(r, l.dataset.where, mk?mk.textContent:''); return; }
+  const qg = e.target.closest('.q-goto'); if(qg){ const li=qg.closest('.qitem'); const it=qGroupsFor(r)[+li.dataset.g].items[+li.dataset.k]; const quote = it.qt || (it.q.match(/„([^”]+)”/)||[])[1] || ''; openLocation(r, qg.dataset.where, quote); return; }
+  const pr = e.target.closest('.pg-render'); if(pr){ const unit=pr.closest('.unit'); if(!unit.querySelector('canvas')) renderPdfPage(r, unit, +pr.dataset.p, ''); pr.remove(); return; }
+});
+
+/* ---------------- Atsauksmes ---------------- */
+document.addEventListener('click', e => {
+  const card = e.target.closest('.card'); if(!card) return; const r = results[+card.dataset.i];
+  const sf = e.target.closest('.sig-fb'); if(sf){ const s0 = r.signals.find(x=>unhtml(x.t)===sf.dataset.t); if(s0){ s0.wrong=!s0.wrong; sf.classList.toggle('on', s0.wrong); LOG.add('signal-wrong',{file:r.name, kind:r.kind, signal:sf.dataset.t, lvl:s0.lvl, on:s0.wrong, ev:unhtml(s0.ev||'').slice(0,300)}); saveSoon(r); } return; }
+  const fb = e.target.closest('.fb-btn'); if(fb){ r.fb = r.fb===fb.dataset.v ? '' : fb.dataset.v; card.querySelectorAll('.fb-btn').forEach(b=>{ b.classList.toggle('on', b.dataset.v===r.fb); b.classList.toggle('ok', b.dataset.v==='ok'&&r.fb==='ok'); b.classList.toggle('bad', b.dataset.v==='bad'&&r.fb==='bad'); }); saveSoon(r); return; }
+  const fs = e.target.closest('.fb-save'); if(fs){ const t = card.querySelector('.fb-text').value.trim(); r.fbText=t;
+    LOG.add('feedback',{file:r.name, kind:r.kind, verdict:r.fb||'nav norādīts', comment:t, level:r.level, score:r.score, style:r.style?r.style.index:null, signals:r.signals.map(x=>x.lvl+': '+unhtml(x.t)+(x.wrong?' [KĻŪDAINA]':'')),
+      unclearQuestions: qGroupsFor(r).flatMap(g=>g.items.filter(it=>it.unclear).map(it=>g.id+': '+it.q)) });
+    saveSoon(r); fs.parentNode.querySelector('.msg-state').textContent='Saglabāts žurnālā ✓'; return; }
+});
+
 /* ---------------- ExifTool: notikumi ---------------- */
 document.addEventListener('click', e => { const b=e.target.closest('.et-run'); if(b) runExifTool(results[+b.dataset.i], b); });
 document.addEventListener('input', e => { const f=e.target.closest('.et-filter'); if(!f) return; const q=f.value.trim().toLowerCase(); const box=f.closest('.etbox');
@@ -896,25 +1016,30 @@ async function copyText(btn, text){ let ok=false; try{ await navigator.clipboard
 document.addEventListener('click', async e => {
   const li = e.target.closest('.qitem'); const card = e.target.closest('.card'); const r = card ? results[+card.dataset.i] : null;
   if(!r) return;
-  const stb = e.target.closest('.q-st'); if(stb && li){ const it=qGroupsFor(r)[+li.dataset.g].items[+li.dataset.k]; it.st = it.st===stb.dataset.st ? '' : stb.dataset.st; refreshQ(r); return; }
-  const qs_ = e.target.closest('.q-sum'); if(qs_ && li){ const it=qGroupsFor(r)[+li.dataset.g].items[+li.dataset.k]; it.inSum=!it.inSum; refreshQ(r); return; }
+  const stb = e.target.closest('.q-st'); if(stb && li){ const grp=qGroupsFor(r)[+li.dataset.g], it=grp.items[+li.dataset.k]; it.st = it.st===stb.dataset.st ? '' : stb.dataset.st; LOG.add('q-mark',{file:r.name, group:grp.id, st:it.st||'none', q:it.q}); refreshQ(r); return; }
+  const qu = e.target.closest('.q-unclear'); if(qu && li){ const grp=qGroupsFor(r)[+li.dataset.g], it=grp.items[+li.dataset.k]; it.unclear=!it.unclear; qu.classList.toggle('on', it.unclear); LOG.add('q-unclear',{file:r.name, group:grp.id, q:it.q, on:it.unclear, kind:r.kind}); saveSoon(r); return; }
+  const qs_ = e.target.closest('.q-sum'); if(qs_ && li){ const grp=qGroupsFor(r)[+li.dataset.g], it=grp.items[+li.dataset.k]; it.inSum=!it.inSum; LOG.add('sum-q',{file:r.name, group:grp.id, on:it.inSum, q:it.q}); refreshQ(r); return; }
   const srm = e.target.closest('.sum-rm'); if(srm){ qGroupsFor(r)[+srm.dataset.g].items[+srm.dataset.k].inSum=false; refreshQ(r); return; }
   const sad = e.target.closest('.sum-add'); if(sad){ const v=sad.parentNode.querySelector('.sum-sel').value; if(!v) return; const [gi,k]=v.split(':').map(Number); qGroupsFor(r)[gi].items[k].inSum=true; refreshQ(r); return; }
   const sab = e.target.closest('.sum-all-b'); if(sab){ const b=qGroupsFor(r).find(g=>g.id==='B'); if(b) b.items.forEach(it=>it.inSum=true); refreshQ(r); return; }
   const sno = e.target.closest('.sum-none'); if(sno){ qGroupsFor(r).forEach(g=>g.items.forEach(it=>it.inSum=false)); refreshQ(r); return; }
-  const del = e.target.closest('.q-del'); if(del && li){ qGroupsFor(r)[+li.dataset.g].items.splice(+li.dataset.k,1); r.qEdited=true; refreshQ(r); return; }
+  const del = e.target.closest('.q-del'); if(del && li){ const grp=qGroupsFor(r)[+li.dataset.g]; LOG.add('q-del',{file:r.name, group:grp.id, q:grp.items[+li.dataset.k].q}); grp.items.splice(+li.dataset.k,1); r.qEdited=true; refreshQ(r); return; }
   const cg = e.target.closest('.q-copy-g'); if(cg){ const grp=qGroupsFor(r)[+cg.dataset.g]; copyText(cg, `${grp.id}. ${grp.title}\n`+grp.items.map((it,i)=>`${i+1}. ${it.q}`).join('\n')); return; }
-  const ca = e.target.closest('.q-copy-all'); if(ca){ copyText(ca, questionsText(r,false)); return; }
-  const rs = e.target.closest('.q-reset'); if(rs){ if(r.qEdited || qStats(r).ok+qStats(r).bad){ if(!await confirmBox('Atjaunot sākotnējos jautājumus?','Tavi labojumi, pievienotie jautājumi un ✓/✗ atzīmes tiks dzēsti.','Atjaunot')) return; } r.qGroups=null; r.qEdited=false; refreshQ(r); return; }
-  const qc = e.target.closest('.quick-copy'); if(qc){ copyText(qc, msgFor(r)); return; }
+  const ca = e.target.closest('.q-copy-all'); if(ca){ copyText(ca, questionsText(r,false)); LOG.add('copy',{file:r.name, what:'questions'}); return; }
+  const rs = e.target.closest('.q-reset'); if(rs){ if(r.qEdited || qStats(r).ok+qStats(r).bad){ if(!await confirmBox('Atjaunot sākotnējos jautājumus?','Tavi labojumi, pievienotie jautājumi un ✓/✗ atzīmes tiks dzēsti.','Atjaunot')) return; } r.qGroups=null; r.qEdited=false; LOG.add('q-reset',{file:r.name}); refreshQ(r); return; }
+  const qc = e.target.closest('.quick-copy'); if(qc){ copyText(qc, msgFor(r)); LOG.add('copy',{file:r.name, what:'summary', edited:!!r.msgEdited, level:r.level}); return; }
   const qo = e.target.closest('.quick-open'); if(qo){ const d=card.querySelector('details.msgbox'); d.open=true; r.msgOpen=true; d.scrollIntoView({behavior:'smooth',block:'center'}); return; }
 });
 document.addEventListener('input', e => { const li=e.target.closest('.qtext') && e.target.closest('.qitem'); if(!li) return; const r=results[+e.target.closest('.card').dataset.i];
   qGroupsFor(r)[+li.dataset.g].items[+li.dataset.k].q = e.target.textContent; r.qEdited=true; saveSoon(r); });
 document.addEventListener('keydown', e => { if(e.target.classList && e.target.classList.contains('qtext') && e.key==='Enter'){ e.preventDefault(); e.target.blur(); } }, true);
+document.addEventListener('focusin', e => { if(e.target.classList && (e.target.classList.contains('qtext') || e.target.matches('textarea.edit'))) e.target.dataset.orig = e.target.textContent || e.target.value; });
+document.addEventListener('focusout', e => { const el=e.target; if(!el.dataset || el.dataset.orig===undefined) return; const now = el.classList.contains('qtext') ? el.textContent : el.value; const card=el.closest('.card'); if(!card) return; const r=results[+card.dataset.i];
+  if(now!==el.dataset.orig){ if(el.classList.contains('qtext')){ const li=el.closest('.qitem'); LOG.add('q-edit',{file:r.name, group:qGroupsFor(r)[+li.dataset.g].id, from:el.dataset.orig, to:now}); } else LOG.add('msg-edit',{file:r.name, chars:now.length, text:now}); }
+  delete el.dataset.orig; });
 document.addEventListener('change', e => { const sel=e.target.closest('.sum-sel'); if(sel && sel.value){ const r=results[+sel.closest('.card').dataset.i]; const [gi,k]=sel.value.split(':').map(Number); qGroupsFor(r)[gi].items[k].inSum=true; refreshQ(r); } });
 document.addEventListener('submit', e => { const f=e.target.closest('.q-add'); if(!f) return; e.preventDefault(); const v=f.querySelector('input').value.trim(); if(!v) return;
-  const r=results[+f.closest('.card').dataset.i]; qGroupsFor(r)[+f.dataset.g].items.push({q:v, custom:true}); r.qEdited=true; refreshQ(r);
+  const r=results[+f.closest('.card').dataset.i]; qGroupsFor(r)[+f.dataset.g].items.push({q:v, custom:true}); LOG.add('q-add',{file:r.name, group:qGroupsFor(r)[+f.dataset.g].id, q:v}); r.qEdited=true; refreshQ(r);
   const nf=document.querySelector(`#card${r.idx} .q-add[data-g="${f.dataset.g}"] input`); if(nf) nf.focus(); });
 
 /* ---------------- Dzēšana ar apstiprinājumu ---------------- */
@@ -929,25 +1054,26 @@ async function deleteOne(i){
   const r=results[i]; if(!r) return;
   const ok = await confirmBox('Dzēst failu no saraksta?', `“${r.name}” tiks noņemts no pārbaudes rezultātiem${r.msgEdited?', arī tava rediģētā ziņa izglītojamajam':''}${persistOn()?' un no pārlūkā saglabātajiem datiem':''}. Fails tavā datorā netiek mainīts.`);
   if(!ok) return;
-  freeUrls(r); results.splice(i,1); reindex(); renderAll(); if(persistOn()) Store.del(r.id).catch(()=>{});
+  LOG.add('file-del',{file:r.name, level:r.level}); freeUrls(r); results.splice(i,1); reindex(); renderAll(); if(persistOn()) Store.del(r.id).catch(()=>{});
   $('#status').textContent = results.length ? `Dzēsts. Sarakstā ${results.length} ${pl(results.length,'fails','faili')}.` : 'Saraksts ir tukšs.';
 }
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.3.0 · 2026-12-12';
+const VERSION = '2.4.0 · 2026-12-12';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
   const t = document.documentElement.getAttribute('data-theme')==='dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', t); try{ localStorage.setItem('cheaker-theme', t); }catch(e){}
 });
-const TABS = ['parbaude','instrukcija','par','privatums'];
+const TABS = ['parbaude','instrukcija','par','privatums','zurnals'];
 function showTab(id, push){
   if(!TABS.includes(id)) id='parbaude';
   TABS.forEach(t=>{ $('#tab-'+t).hidden = t!==id; });
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected', b.dataset.tab===id));
   if(push) history.replaceState(null,'','#'+id);
+  if(id==='zurnals') renderLog();
   window.scrollTo({top:0});
 }
 document.addEventListener('click', e => {
@@ -992,7 +1118,10 @@ document.addEventListener('keydown', e => { if(e.target.closest('input,textarea,
 (function(){ const q=$('#navsearch'); if(q) q.addEventListener('input', ()=>{ navQuery=q.value.trim().toLowerCase(); applyVisibility(); }); })();
 window.addEventListener('hashchange', ()=>{ const h=location.hash.slice(1); if(TABS.includes(h)) showTab(h,false); });
 showTab(location.hash.slice(1), false);
-$('#ver').textContent = VERSION;
+$('#ver').textContent = VERSION; { const vf=$('#ver-foot'); if(vf) vf.textContent = 'v'+VERSION.split(' ')[0]; }
+(function(){ const sw=$('#log-on'); if(sw){ sw.checked = LOG.on(); sw.addEventListener('change', ()=>{ try{ if(sw.checked) localStorage.removeItem('cheaker-log-off'); else localStorage.setItem('cheaker-log-off','1'); }catch(e){} renderLog(); }); }
+  const ex=$('#log-export'); if(ex) ex.addEventListener('click', exportLog);
+  const cl=$('#log-clear'); if(cl) cl.addEventListener('click', async ()=>{ if(await confirmBox('Notīrīt žurnālu?','Visi žurnāla ieraksti šajā pārlūkā tiks dzēsti.','Notīrīt')){ LOG.clear(); renderLog(); } }); })();
 
 // Pazīmju skaidrojumu tabula instrukcijā
 (function(){

@@ -85,6 +85,7 @@
       <button role="tab" data-tab="instrukcija">Instrukcija</button>
       <button role="tab" data-tab="par">Par rīku</button>
       <button role="tab" data-tab="privatums">Privātums</button>
+      <button role="tab" data-tab="zurnals">Žurnāls</button>
     </nav>
     <button id="theme" class="icon-btn" title="Mainīt tēmu (gaiša/tumša)" aria-label="Mainīt tēmu">
       <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><g stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></svg>
@@ -166,6 +167,9 @@
       <li><b>Saturs — teksts</b> rāda visu tekstu pa slaidiem/lappusēm, arī <i>runātāja piezīmes</i> un attēlu aprakstus, kas uz ekrāna nav redzami.</li>
       <li><b>Saites</b> rāda arī <i>slēptās</i> saites, kas piesaistītas tekstam vai attēlam (tajās bieži paliek <code>utm_source=chatgpt.com</code>).</li>
       <li><b><svg class="i il" aria-hidden="true"><use href="#i-scan"/></svg> Pilna ExifTool analīze</b> — poga katra faila kartītē palaiž ExifTool 13.42 tieši pārlūkā un parāda <i>visus</i> metadatus (arī video, audio un neparastiem formātiem): rediģēšanas vēsturi (XMP History), programmas, ierīces, AI pazīmes. Pirmajā reizē ielādē ~7,5 MB; fails netiek augšupielādēts. Atrastās AI/ģeneratora pēdas automātiski pievienojas pazīmēm.</li>
+      <li><b>Vietas atvēršana</b> — uzspied uz vietas pazīmē (piem., <i>[Slaids 3]</i>) vai uz <svg class="i il" aria-hidden="true"><use href="#i-eye"/></svg> pie jautājuma: atveras darba teksts tieši tajā vietā ar iezīmētu fragmentu. PDF darbiem tiek parādīta arī pati lappuse ar iezīmējumu. Word dokumenti sadalīti pa nodaļām (pēc virsrakstiem), tāpēc vietas ir nodaļu nosaukumi.</li>
+      <li><b>E — Pētījums un argumentācija</b> — gariem un pētnieciskiem darbiem (kursa, bakalaura, diplomdarbiem): mērķis, uzdevumi, hipotēze, metodes, dalībnieku skaits, secinājumi, citētākie autori, galvenie jēdzieni — ar atbildēm no paša darba. Satura rādītājs un literatūras saraksts analīzē netiek ņemti vērā.</li>
+      <li><b>Žurnāls un atsauksmes</b> — pie katras pazīmes <svg class="i il" aria-hidden="true"><use href="#i-flag"/></svg> atzīmē kļūdainu pazīmi, pie jautājuma — neskaidru jautājumu; kartītes beigās “Atsauksme rīka uzlabošanai”. Cilnē “Žurnāls” lejupielādē visu un nosūti izstrādātājam.</li>
       <li><b>Sānu navigators</b> rāda visus darbus ar krāsu pēc līmeņa. Uzspied uz darba — atveras tā kartīte, iepriekšējā aizveras un tiek atzīmēta ar <svg class="i il" aria-hidden="true"><use href="#i-check"/></svg> “skatīts”. Taustiņi <b>N</b>/<b>P</b> — nākamais/iepriekšējais, <b>Esc</b> — aizvērt. Meklē pēc nosaukuma un filtrē pēc līmeņa.</li>
       <li><b><svg class="i il" aria-hidden="true"><use href="#i-chat"/></svg> Jautājumi sarunai</b> — četros blokos: A — darba tapšana, B — atrastās pazīmes, C — sarežģītākie teikumi un vārdi no paša darba, D — faktu pārbaude (pareizā atbilde redzama tikai tev, kopējot netiek iekļauta). Sarunas laikā atzīmē <b><svg class="i il" aria-hidden="true"><use href="#i-check"/></svg></b> (atbildēja) vai <b><svg class="i il" aria-hidden="true"><use href="#i-x"/></svg></b> (neatbildēja). Jautājumu tekstu var labot, uzspiežot uz tā, dzēst ar <svg class="i il" aria-hidden="true"><use href="#i-trash"/></svg> un pievienot savus.</li>
       <li><b><svg class="i il" aria-hidden="true"><use href="#i-chart"/></svg> Satura un stila analīze</b> — stila indekss 0–100 no teksta īpašībām (“Jēdziens: skaidrojums” rindas, teikumu vienveidība, AI iecienītās frāzes, uzskaitījumi, domuzīmes, pēdiņas, cilvēka rakstības kļūdas). Katrs rādītājs ir redzams un paskaidrots.</li>
@@ -285,6 +289,9 @@
     <h2>ExifTool analīze</h2>
     <p>Pilnā ExifTool analīze darbojas tavā pārlūkā kā WebAssembly programma, kas tiek ielādēta no tās pašas vietnes (CHEAKER). Fails netiek nosūtīts nekur.</p>
 
+    <h2>Darbību žurnāls</h2>
+    <p>Ja ieslēgts (pēc noklusējuma — jā), žurnāls pieraksta analīzes rezultātus un tavas darbības ar rezultātiem (tostarp failu nosaukumus un jautājumu tekstus) pārlūka lokālajā krātuvē (<code>localStorage</code>, atslēga <code>cheaker-log</code>). Tas netiek nosūtīts automātiski — tikai tad, ja pats lejupielādē un nosūti. Žurnālu var izslēgt un notīrīt cilnē “Žurnāls”; eksportu var anonimizēt.</p>
+
     <h2>Mitināšana</h2>
     <p>Rīks tiek mitināts GitHub Pages. Atverot lapu, GitHub kā mitinātājs var reģistrēt tehniskos piekļuves datus (piem., IP adresi) saskaņā ar <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub privātuma paziņojumu</a>. Šie dati neietver tavus failus.</p>
 
@@ -303,11 +310,28 @@
   </article>
 </section>
 
+<!-- ============ ŽURNĀLS ============ -->
+<section id="tab-zurnals" class="tab-panel" hidden>
+  <article class="doc wide">
+    <h1>Darbību un analīzes žurnāls</h1>
+    <p>Žurnāls pieraksta, ko rīks atrada un ko tu ar rezultātiem darīji: analīzes rezultātus un laikus, kļūdas, jautājumu atzīmes, labojumus, dzēstos un pievienotos jautājumus, kopsavilkuma labojumus, atzīmētās kļūdainās pazīmes un neskaidros jautājumus, kā arī tavas atsauksmes. <b>Lejupielādē žurnālu un nosūti to izstrādātājam</b> — tas ir galvenais avots rīka uzlabošanai.</p>
+    <div class="logctl">
+      <label class="switch"><input type="checkbox" id="log-on"><span class="track"></span> Rakstīt žurnālu</label>
+      <label class="chk"><input type="checkbox" id="log-anon" checked> Anonimizēt (failu nosaukumi → kodi, bez citātiem no darbiem)</label>
+      <button id="log-export" class="primary"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Lejupielādēt žurnālu (JSON)</button>
+      <button id="log-clear"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg> Notīrīt</button>
+    </div>
+    <p id="logstats" class="small muted"></p>
+    <div id="logbody"></div>
+    <p class="small muted">Žurnāls glabājas tikai šajā pārlūkā (<code>localStorage</code>, līdz 2000 ierakstiem) un netiek nekur sūtīts automātiski. Anonimizētā eksportā tiek saglabāti tavi komentāri, bet failu nosaukumi aizstāti ar kodiem un citāti no darbiem izņemti.</p>
+  </article>
+</section>
+
 </main>
 
 <footer class="foot">
   <div class="wrap foot-row">
-    <span><svg class="logo logo-sm" viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-cheaker"/></svg> CHEAKER · izstrādātājs <a href="https://cadet.lv" target="_blank" rel="noopener"><b>CADET.LV</b></a></span>
+    <span><svg class="logo logo-sm" viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-cheaker"/></svg> CHEAKER <span id="ver-foot" class="verchip"></span> · izstrādātājs <a href="https://cadet.lv" target="_blank" rel="noopener"><b>CADET.LV</b></a></span>
     <span class="muted">Faili netiek augšupielādēti · <a href="#privatums" data-tab="privatums">Privātums</a> · <a href="#par" data-tab="par">Par rīku</a></span>
   </div>
 </footer>

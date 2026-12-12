@@ -23,6 +23,9 @@ Izstrādātājs: **[CADET.LV](https://cadet.lv)**
 - **📊 Satura un stila analīze** — stila indekss 0–100 ar redzamiem rādītājiem (“Jēdziens: skaidrojums” rindas, teikumu vienveidība, AI frāzes, uzskaitījumi, domuzīmes, pēdiņas, cilvēka rakstības kļūdas)
 - **Patstāvīga darba pazīmes** — ilgs rediģēšanas laiks, revīzijas, Word sesijas, piezīmes 1. personā (samazina punktus, lai neapvainotu godīgus)
 - **Pilna ExifTool analīze** (ExifTool 13.42 kā WebAssembly, pēc pieprasījuma) — visi metadati jebkuram failam, arī video/audio; rediģēšanas vēsture, GPS ar OpenStreetMap saiti; AI pēdas automātiski pievienojas pazīmēm
+- **Vietas atvēršana** — uzspiežot uz vietas pazīmē vai jautājumā, atveras darba teksts tajā vietā ar iezīmētu fragmentu; PDF — arī pati lappuse ar iezīmējumu; Word dokumenti dalīti pa nodaļām
+- **E — Pētījums un argumentācija** gariem/pētnieciskiem darbiem: mērķis, uzdevumi, hipotēze, metodes, dalībnieki, secinājumi, citētākie autori, jēdzieni (ar atbildēm no darba); satura rādītājs un literatūras saraksts analīzē izslēgti
+- **Darbību un analīzes žurnāls** (cilne “Žurnāls”) — analīzes rezultāti, kļūdas, atzīmes, labojumi, kļūdainās pazīmes, neskaidri jautājumi, atsauksmes; eksports JSON (ar anonimizāciju) rīka uzlabošanai
 - **Kopīgs Canva dizains** starp vairākiem darbiem (dizaina ID)
 
 ## Ko atklāj

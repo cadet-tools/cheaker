@@ -317,6 +317,43 @@ table.ind td{font-size:13px}
 .ettab tr.hl td{background:color-mix(in srgb,var(--accent) 9%,transparent)}
 .ettab tr.hl td:first-child{color:var(--ink);font-weight:600}
 
+/* ---------- Vietas atvēršana ---------- */
+a.goto{color:var(--accent);cursor:pointer;text-decoration:none;font-weight:600}
+a.goto:hover{text-decoration:underline}
+.evl{display:inline}
+mark.hit{background:var(--mark);outline:2px solid var(--med);border-radius:3px;animation:hitpulse 1.6s ease 2}
+@keyframes hitpulse{50%{outline-color:transparent}}
+.unit.flash{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent);transition:box-shadow .3s}
+.unit h4{display:flex;align-items:center;gap:8px}
+.unit h4 button{padding:2px 9px;font-size:11.5px;text-transform:none;letter-spacing:0}
+canvas.pgcanvas{display:block;max-width:100%;height:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.qbtns .q-goto{color:var(--accent)}
+.qbtns .q-unclear{color:var(--mute)}
+.qbtns .q-unclear.on{color:var(--med);border-color:var(--med);background:color-mix(in srgb,var(--med) 14%,transparent)}
+.qitem .qbtns{flex-wrap:wrap;justify-content:flex-end;max-width:100px}
+
+/* ---------- Atsauksmes un žurnāls ---------- */
+.sig .t{display:flex;align-items:center;gap:6px}
+button.sig-fb{width:24px;height:24px;padding:0;border-radius:7px;color:var(--mute);opacity:.45;margin-left:auto}
+.sig:hover button.sig-fb{opacity:1}
+button.sig-fb.on{opacity:1;color:var(--med);border-color:var(--med);background:color-mix(in srgb,var(--med) 14%,transparent)}
+.sig.wrong{opacity:.6}
+.fbrow{display:flex;gap:8px;margin:8px 0}
+.fb-btn.on.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.fb-btn.on.bad{background:var(--high);border-color:var(--high);color:#fff}
+textarea.fb-text{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:13.5px;resize:vertical}
+.doc.wide{max-width:1100px}
+.logctl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0 6px}
+.logctl .switch{margin-left:0}
+.logctl label.chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
+.logtab td{font-size:12.5px}
+.logtab td.nowrap{white-space:nowrap}
+.lchip{display:inline-block;padding:1px 8px;border-radius:7px;background:var(--bg2);font-size:11.5px;font-weight:600;white-space:nowrap}
+.lt-error .lchip{background:color-mix(in srgb,var(--high) 20%,transparent);color:var(--high)}
+.lt-feedback .lchip,.lt-signal-wrong .lchip,.lt-q-unclear .lchip{background:color-mix(in srgb,var(--med) 20%,transparent);color:var(--med)}
+.lt-analyze .lchip{background:var(--accent-soft);color:var(--accent)}
+.verchip{font-size:11px;padding:1px 7px;border-radius:7px;background:var(--bg2);color:var(--mute);font-weight:600}
+
 /* ---------- Dzēšana ---------- */
 button.danger{background:var(--high);border-color:var(--high);color:#fff;font-weight:600}
 [data-theme="dark"] button.danger{color:#0b1020}
@@ -370,7 +407,7 @@ body{padding-bottom:52px}
   .ico-lens{transform:translate(34px,36px)}
 }
 @media print{
-  .q-add,.qbtns,.quick,.navside,.cardnav,.card-hd .chev,.switch,button.del,.msg-actions,.sign,#splash,.top,.drop,.linkform,.actions,.filters,.foot,.empty,#tab-instrukcija,#tab-par,#tab-privatums,.hero p{display:none!important}
+  .fbbox,.sig-fb,.q-add,.qbtns,.quick,.navside,.cardnav,.card-hd .chev,.switch,button.del,.msg-actions,.sign,#splash,.top,.drop,.linkform,.actions,.filters,.foot,.empty,#tab-instrukcija,#tab-par,#tab-privatums,.hero p{display:none!important}
   body{background:#fff;color:#000}
   .card,.tablewrap{box-shadow:none;break-inside:avoid-page}
   details>summary::before{display:none}
