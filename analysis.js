@@ -140,11 +140,13 @@ function buildQuestionGroups(r){
   if(has(/Markdown/)) B.push('Tekstā ir zvaigznītes/restītes (**, *, ###). No kurienes šis teksts nāk?');
   if(has(/veidnes vieta/)) B.push('Tekstā palikušas vietas kā „[gads]”. Ko tur bija jāieraksta un kāpēc palika neaizpildīts?');
   const meta = has(/AI paskaidrojums|AI frāze/); if(meta){ const m=(meta.ev.match(/<mark>([\s\S]*?)<\/mark>/)||[])[1]; B.push(`Tavā darbā ir teikums ${m?'„'+unhtml(m)+'”':'ar paskaidrojumu par avotiem/saitēm'}. Kāpēc tu to uzrakstīji, un ko tas nozīmē?`); }
+  if(has(/dizaina uzdevuma|AI rīka nosaukums koda|sadaļu dalītāju|Mūsdienīgu tīmekļa/)) B.push('Pastāsti, kā tu uzrakstīji šo lapu: kurā programmā, cik ilgi, un paskaidro, kā darbojas viena no animācijām vai interaktīvajām daļām.');
   if(has(/OpenAI|ChatGPT|python|bibliotēk|AI prezentāciju/)) B.push(`Faila tehniskie dati rāda, ka ${/PowerPoint|prezent/i.test(r.kind||'')?'prezentācija izveidota':'fails izveidots'} ar programmu vai AI rīku. Kā tu to izveidoji?`);
   if(has(/Nav saglabāts|Unix|Rediģēšanas laiks 0/)) B.push('Fails nav rediģēts PowerPoint/Word. Kur tu to taisīji un kā saglabāji?');
   if(has(/attēla metadati|uzvedni|C2PA/)) B.push('Daži attēli izskatās AI ģenerēti. No kurienes tie ir?');
   if(has(/Krievu UI/)) B.push('Tekstā ir „Маркер списка” vai līdzīgs tehnisks teksts. No kurienes tu kopēji tekstu?');
   if(has(/share\.google/)) B.push('Avoti norādīti kā share.google saites. Atver vienu un parādi, kas tur ir.');
+  if(typeof logicQuestions==='function') logicQuestions(r).forEach(x=>B.push(x));
   if(r.style && r.style.index>=40) B.push('Teksts ir ļoti “gluds” un vienveidīgs. Izvēlies vienu slaidu un pastāsti to vienkāršiem vārdiem, kā draugam.');
   // C. saturs
   const hard = sents.map(x=>({...x, sc:scoreHard(x.s)})).filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc);

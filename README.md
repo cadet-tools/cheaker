@@ -22,6 +22,9 @@ Izstrādātājs: **[CADET.LV](https://cadet.lv)**
 - **❓ Jautājumi sarunai** — blokos (A tapšana, B pazīmes, C saturs, D faktu pārbaude ar atbildēm); atzīmes ✓/✗ sarunas laikā, labošana, dzēšana, savi jautājumi; automātiski no darba satura: tapšana, atrastās pazīmes, sarežģītākie teikumi un vārdi, faktu pārbaude ar atbildēm instruktoram
 - **📊 Satura un stila analīze** — stila indekss 0–100 ar redzamiem rādītājiem (“Jēdziens: skaidrojums” rindas, teikumu vienveidība, AI frāzes, uzskaitījumi, domuzīmes, pēdiņas, cilvēka rakstības kļūdas)
 - **Patstāvīga darba pazīmes** — ilgs rediģēšanas laiks, revīzijas, Word sesijas, piezīmes 1. personā (samazina punktus, lai neapvainotu godīgus)
+- **Darba skatītājs ar iezīmēm** — darbs atveras pārlūkā, analizētās vietas iekrāsotas, sānu saraksts pārlec uz vietu
+- **Valoda un loģika** — Hunspell latviešu pareizrakstība, valodas noteikšana (franc), leksikas rādītāji, atkārtojumi, pretrunīgi fakti
+- **HTML pirmkoda AI pazīmes** — dizaina uzdevuma komentāri, ģenerēta koda struktūra
 - **Pilna ExifTool analīze** (ExifTool 13.42 kā WebAssembly, pēc pieprasījuma) — visi metadati jebkuram failam, arī video/audio; rediģēšanas vēsture, GPS ar OpenStreetMap saiti; AI pēdas automātiski pievienojas pazīmēm
 - **Vietas atvēršana** — uzspiežot uz vietas pazīmē vai jautājumā, atveras darba teksts tajā vietā ar iezīmētu fragmentu; PDF — arī pati lappuse ar iezīmējumu; Word dokumenti dalīti pa nodaļām
 - **E — Pētījums un argumentācija** gariem/pētnieciskiem darbiem: mērķis, uzdevumi, hipotēze, metodes, dalībnieki, secinājumi, citētākie autori, jēdzieni (ar atbildēm no darba); satura rādītājs un literatūras saraksts analīzē izslēgti
@@ -64,5 +67,8 @@ Nav servera daļas, sīkdatņu vai analītikas. Pēc noklusējuma saglabāta tie
 - [JSZip](https://github.com/Stuk/jszip) 3.10 — MIT/GPLv3
 - [pdf.js](https://github.com/mozilla/pdf.js) 6.5 — Apache 2.0
 - [exifr](https://github.com/MikeKovarik/exifr) 7.1 — MIT
+- [hunspell-asm](https://github.com/kwonoj/hunspell-asm) — MIT; [dictionary-lv](https://github.com/wooorm/dictionaries) — LGPL-2.1 (`lib/dict/`)
+- [franc](https://github.com/wooorm/franc) — MIT
+- [mammoth.js](https://github.com/mwilliamson/mammoth.js) — BSD-2
 - [SheetJS](https://sheetjs.com) 0.18 — Apache 2.0
 - [ExifTool](https://exiftool.org) 13.42 — Perl Artistic/GPL; WebAssembly ar [@uswriting/exiftool](https://github.com/uswriting/exiftool) un [zeroperl](https://github.com/uswriting/zeroperl) — Apache 2.0 (`lib/zeroperl.wasm`, ~25 MB, ielādē tikai pēc pieprasījuma)

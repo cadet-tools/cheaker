@@ -1,0 +1,3 @@
+franc — MIT License
+Copyright (c) Titus Wormer
+https://github.com/wooorm/franc

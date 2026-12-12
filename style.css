@@ -354,6 +354,71 @@ textarea.fb-text{width:100%;padding:9px 11px;border:1px solid var(--line);border
 .lt-analyze .lchip{background:var(--accent-soft);color:var(--accent)}
 .verchip{font-size:11px;padding:1px 7px;border-radius:7px;background:var(--bg2);color:var(--mute);font-weight:600}
 
+/* ---------- Valoda un loģika ---------- */
+h4.lh{margin:12px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.evrow{font-size:13px;margin:3px 0}
+button.accent{background:color-mix(in srgb,var(--ok) 16%,var(--card));border-color:var(--ok);color:var(--ink);font-weight:600}
+body.noscroll{overflow:hidden}
+
+/* ---------- Darba skatītājs ---------- */
+#viewer{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;flex-direction:column}
+.vhead{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
+.vtitle{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.vtitle b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vlegend{display:flex;gap:6px;flex-wrap:wrap}
+.vleg{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);cursor:pointer;user-select:none}
+.vleg b{font-weight:700}
+.vleg::before{content:"";width:10px;height:10px;border-radius:3px}
+.vleg.vm-ai::before{background:#d6453d}.vleg.vm-style::before{background:#d99100}.vleg.vm-logic::before{background:#9b59b6}.vleg.vm-spell::before{background:#e0457b}.vleg.vm-q::before{background:#2f6df6}
+.vleg input{display:none}
+.vleg:has(input:not(:checked)){opacity:.4}
+.vclose{width:38px;height:38px;padding:0}
+.vbody{flex:1;display:grid;grid-template-columns:330px minmax(0,1fr);min-height:0}
+.vlist{border-right:1px solid var(--line);overflow:auto;background:var(--card);padding:10px}
+.vlist-hd{font-weight:700;margin:2px 4px 8px}
+.vlist ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.vmi{display:flex;gap:8px;padding:7px 8px;border-radius:9px;cursor:pointer;border:1px solid transparent;font-size:12.5px}
+.vmi:hover{background:var(--bg2)}
+.vmi.cur{border-color:var(--accent);background:var(--accent-soft)}
+.vmi.miss{opacity:.6}
+.vmi b{display:block;font-size:12.5px}
+.vmi span{color:var(--mute)}
+.vdot{width:10px;height:10px;border-radius:3px;flex:none;margin-top:3px}
+.vmi.vm-ai .vdot{background:#d6453d}.vmi.vm-style .vdot{background:#d99100}.vmi.vm-logic .vdot{background:#9b59b6}.vmi.vm-spell .vdot{background:#e0457b}.vmi.vm-q .vdot{background:#2f6df6}
+.vmain{overflow:auto;padding:20px;display:flex;flex-direction:column;align-items:center;gap:22px}
+.vloading{margin:auto;display:flex;gap:10px;align-items:center;color:var(--mute)}
+.vslide-wrap{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.vslide-no{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.vslide-outer{position:relative;overflow:hidden;border-radius:6px;box-shadow:0 4px 24px rgba(0,0,0,.25);background:#fff}
+.vslide{position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;color:#111;font-family:Calibri,Arial,sans-serif;font-size:24px;overflow:hidden}
+.vbox{position:absolute;overflow:visible;display:flex;flex-direction:column;line-height:1.15}
+.vbox.vmid{justify-content:center}.vbox.vbot{justify-content:flex-end}
+.vbox p{margin:0 0 .15em}
+.vbox img{width:100%;height:100%;object-fit:fill;display:block}
+.vnotes{max-width:900px;font-size:13px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--med) 14%,var(--card))}
+.vpdf{position:relative;box-shadow:0 4px 24px rgba(0,0,0,.25);background:#fff}
+.vpdf canvas{display:block}
+.vtext{position:absolute;inset:0;line-height:1}
+.vtext span{position:absolute;color:transparent;white-space:pre;transform-origin:0 0}
+.vtext mark.vm{color:transparent}
+.vdoc{max-width:860px;width:100%;background:#fff;color:#111;padding:40px 54px;border-radius:6px;box-shadow:0 4px 24px rgba(0,0,0,.25);font-family:"Times New Roman",Georgia,serif;font-size:16px;line-height:1.5}
+.vdoc img{max-width:100%}
+.vdoc table{border-collapse:collapse}.vdoc td,.vdoc th{border:1px solid #bbb;padding:4px 6px}
+.vsheet{font-family:system-ui;font-size:13px}
+.vframe{width:100%;flex:1;min-height:80vh;border:1px solid var(--line);border-radius:8px;background:#fff}
+.vimg{max-width:100%;border-radius:6px}
+.vpre{white-space:pre-wrap;max-width:900px;background:var(--card);padding:16px;border-radius:8px;border:1px solid var(--line);font:14px/1.6 system-ui}
+mark.vm{border-radius:3px;padding:0 1px;outline:2px solid;outline-offset:1px;color:inherit}
+mark.vm-ai{background:rgba(214,69,61,.32);outline-color:#d6453d}
+mark.vm-style{background:rgba(217,145,0,.32);outline-color:#d99100}
+mark.vm-logic{background:rgba(155,89,182,.32);outline-color:#9b59b6}
+mark.vm-spell{background:transparent;outline:none;text-decoration:underline wavy #e0457b;text-decoration-thickness:2px}
+mark.vm-q{background:rgba(47,109,246,.25);outline-color:#2f6df6}
+mark.vm.cur{box-shadow:0 0 0 4px #ffcc00;animation:hitpulse 1.2s ease 2}
+#viewer.hide-ai mark.vm-ai,#viewer.hide-style mark.vm-style,#viewer.hide-logic mark.vm-logic,#viewer.hide-spell mark.vm-spell,#viewer.hide-q mark.vm-q{background:transparent;outline:none;text-decoration:none;box-shadow:none}
+#viewer.hide-ai .vmi[data-t=ai],#viewer.hide-style .vmi[data-t=style],#viewer.hide-logic .vmi[data-t=logic],#viewer.hide-spell .vmi[data-t=spell],#viewer.hide-q .vmi[data-t=q]{display:none}
+@media (max-width:900px){ .vbody{grid-template-columns:1fr} .vlist{max-height:30vh;border-right:0;border-bottom:1px solid var(--line)} }
+
 /* ---------- Dzēšana ---------- */
 button.danger{background:var(--high);border-color:var(--high);color:#fff;font-weight:600}
 [data-theme="dark"] button.danger{color:#0b1020}
@@ -409,7 +474,7 @@ body>main{flex:1 0 auto;width:100%}
   .ico-lens{transform:translate(34px,36px)}
 }
 @media print{
-  .fbbox,.sig-fb,.q-add,.qbtns,.quick,.navside,.cardnav,.card-hd .chev,.switch,button.del,.msg-actions,.sign,#splash,.top,.drop,.linkform,.actions,.filters,.foot,.empty,#tab-instrukcija,#tab-par,#tab-privatums,.hero p{display:none!important}
+  .view-open,.fbbox,.sig-fb,.q-add,.qbtns,.quick,.navside,.cardnav,.card-hd .chev,.switch,button.del,.msg-actions,.sign,#splash,.top,.drop,.linkform,.actions,.filters,.foot,.empty,#tab-instrukcija,#tab-par,#tab-privatums,.hero p{display:none!important}
   body{background:#fff;color:#000}
   .card,.tablewrap{box-shadow:none;break-inside:avoid-page}
   details>summary::before{display:none}
