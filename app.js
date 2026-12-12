@@ -1010,6 +1010,11 @@ $('#btn-json').addEventListener('click',()=>{
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify({tool:'Failu pārbaude',generated:new Date().toISOString(),files:data},null,2)],{type:'application/json'})); a.download='failu-parbaude-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
 });
 
+/* ---------------- WriteVibe sesija ----------------
+   Ja CHEAKER atvērts no WriteVibe (?from=writevibe vai iegultā logā), tas strādā atsevišķā sesijā:
+   instruktora saglabātie darbi netiek rādīti, un WriteVibe darbs netiek saglabāts pārlūka sarakstā. */
+const PANEL_MODE = /[?&]from=writevibe\b/i.test(location.search) || (window.parent && window.parent !== window);
+if(PANEL_MODE) document.documentElement.classList.add('panel-mode');
 /* ---------------- Saglabāšana pārlūkā (IndexedDB, pēc izvēles) ---------------- */
 const Store = {
   db:null,
@@ -1022,7 +1027,7 @@ const Store = {
   clear(){ return this.tx('readwrite', st=>st.clear()); },
 };
 function serial(r){ const o = JSON.parse(JSON.stringify(r)); delete o.idx; delete o.sel; return o; }
-function persistOn(){ try{ return localStorage.getItem('cheaker-persist')==='1'; }catch(e){ return false; } }
+function persistOn(){ if(PANEL_MODE) return false; try{ return localStorage.getItem('cheaker-persist')==='1'; }catch(e){ return false; } }
 async function save(r){ if(!persistOn()) return; try{ await Store.put(r); }catch(e){ console.warn(e); $('#status').textContent='Neizdevās saglabāt pārlūkā: '+e.message; } }
 const saveSoon = (()=>{ const t={}; return r=>{ clearTimeout(t[r.id]); t[r.id]=setTimeout(()=>save(r),500); }; })();
 async function restore(){
@@ -1191,7 +1196,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.7.2 · 2026-12-12';
+const VERSION = '2.7.3 · 2026-12-12';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1271,6 +1276,7 @@ document.addEventListener('click', async e => {
   if(rs){ const r=results[+rs.dataset.i], fl=rs.dataset.field; r[fl+'Edited']=false; const t=rs.closest('.editbox').querySelector('textarea'); t.value = fl==='q'?qFor(r):msgFor(r); saveSoon(r); rs.parentNode.querySelector('.msg-state').textContent=''; if(fl==='msg') refreshMsg(r); }
 });
 (function(){ const inp=$('#sign'); if(inp) inp.value=getSign(); })();
+(function(){ if(!PANEL_MODE) return; const st=$('#status'); const bar=document.createElement('div'); bar.className='panel-note'; bar.innerHTML='<b>WriteVibe sesija</b> — šeit redzams tikai darbs, ko atsūtīja WriteVibe. Tavi CHEAKER saglabātie darbi šajā logā netiek rādīti, un šis darbs netiek saglabāts.'; const a=$('.actions'); if(a) a.parentNode.insertBefore(bar, a); })();
 (function(){ const sw=$('#persist'); if(!sw) return; sw.checked=persistOn();
   if(!window.indexedDB){ sw.disabled=true; sw.parentNode.title='Šis pārlūks neatbalsta saglabāšanu'; return; }
   sw.addEventListener('change', async ()=>{

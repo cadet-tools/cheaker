@@ -559,3 +559,8 @@ body.loading-files #drop,body.loading-files #btn-folder{opacity:.55;pointer-even
 @keyframes ck-up-in{from{opacity:0;transform:translateY(-10px)}}
 @media (max-width:640px){#ck-update{left:50%;right:auto;transform:translateX(-50%);animation:none}}
 @media print{#ck-update{display:none!important}}
+
+/* WriteVibe sesija */
+.panel-mode .actions .switch{display:none!important}
+.panel-note{margin:12px 0 0;padding:10px 13px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;background:var(--accent-soft);color:var(--ink);font-size:13.5px;line-height:1.45}
+@media print{.panel-note{display:none}}
