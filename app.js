@@ -1191,7 +1191,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.7.1 · 2026-12-12';
+const VERSION = '2.7.2 · 2026-12-12';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1348,3 +1348,33 @@ $('#ver').textContent = VERSION; LOG.add('session',{ua:navigator.userAgent.repla
 
 // testiem
 window.__fp = { analyzeFile, analyzeLink, results };
+
+/* ---------------- Atjauninājumu paziņojums ----------------
+   Pārbauda, vai serverī ir jaunāka CHEAKER versija (no app.js VERSION), un piedāvā atjaunināt. */
+(function(){
+  if(!/^https?:/.test(location.protocol)) return;
+  const cur = VERSION.split(' ')[0]; let shown = '';
+  async function check(manual){
+    try{
+      const t = await (await fetch('app.js?v=' + Date.now(), {cache:'no-store'})).text();
+      const m = t.match(/const VERSION = '([^' ]+)/); const v = m && m[1];
+      if(v && v !== cur){ show(v); return true; }
+      if(manual) alert('Tev ir jaunākā CHEAKER versija (v' + cur + ').');
+    }catch(e){ if(manual) alert('Neizdevās pārbaudīt atjauninājumus.'); }
+    return false;
+  }
+  function show(v){
+    if(shown===v) return; shown=v; document.getElementById('ck-update')?.remove();
+    const el=document.createElement('div'); el.id='ck-update'; el.setAttribute('role','status');
+    el.innerHTML=`<span class="u-ico">↻</span><div class="u-b"><b>Jauna versija v${v}</b><small>Tev ir v${cur}. Pārbaudītie darbi saglabāsies, ja ieslēgts “Saglabāt pārlūkā”.</small><div class="u-a"><button class="go">Atjaunināt</button><button class="later">Vēlāk</button></div></div><button class="u-x" aria-label="Aizvērt">×</button>`;
+    el.querySelector('.go').onclick=()=>{ try{ sessionStorage.setItem('ck_updated','1'); }catch(e){} location.reload(); };
+    el.querySelector('.later').onclick=el.querySelector('.u-x').onclick=()=>el.remove();
+    document.body.appendChild(el);
+  }
+  setTimeout(check, 10000);
+  setInterval(()=>{ if(document.visibilityState==='visible') check(); }, 30*60*1000);
+  document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') check(); });
+  window.ckCheckUpdate = check;
+  const vf=document.getElementById('ver-foot'); if(vf){ vf.style.cursor='pointer'; vf.title='Pārbaudīt atjauninājumus'; vf.onclick=()=>check(true); }
+  try{ if(sessionStorage.getItem('ck_updated')){ sessionStorage.removeItem('ck_updated'); setTimeout(()=>{ const s=document.getElementById('status'); if(s) s.textContent='CHEAKER atjaunināts uz v'+cur+' ✓'; }, 1500); } }catch(e){}
+})();
