@@ -104,6 +104,7 @@
     <p>Metadati, saturs, saites, attēli un AI/kopēšanas pazīmes vienuviet. <b>Faili netiek augšupielādēti</b> — viss notiek tavā pārlūkā.</p>
   </div>
 
+  <a class="office-link" href="#instrukcija" data-tab="instrukcija" data-wiz="1">Pārbaudīt tieši Word vai PowerPoint → pievieno CHEAKER paneli</a>
   <label id="drop" class="drop" tabindex="0">
     <input id="file" type="file" multiple hidden>
     <svg class="logo logo-drop" viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-cheaker"/></svg>
@@ -180,20 +181,7 @@
     <h1>Instrukcija</h1>
 
     <h2>Word un PowerPoint panelis</h2>
-    <p>CHEAKER var atvērt Word vai PowerPoint labajā pusē: atver studenta darbu vai prezentāciju, spied <b>CHEAKER</b> cilnē <b>Home</b> (Sākums) — pārbaude sākas uzreiz, faili nav jāvelk. <a class="btn-dl" href="office/cheaker-office.xml" download="cheaker-office.xml">⬇ Lejupielādēt cheaker-office.xml</a></p>
-    <details class="office-guide"><summary><b>Word / PowerPoint pārlūkā</b> (office.com)</summary><ol class="steps">
-      <li>Lejupielādē <b>cheaker-office.xml</b>.</li>
-      <li>office.com → atver Word vai PowerPoint dokumentu.</li>
-      <li><b>Home → Add-ins → More Add-ins</b> (vai <b>Insert → Add-ins</b>) → <b>MY ADD-INS</b> → <b>Upload My Add-in</b> → izvēlies failu → <b>Upload</b>.</li></ol></details>
-    <details class="office-guide"><summary><b>Windows</b> (Office 2016–2024, Microsoft 365)</summary><ol class="steps">
-      <li>Ieliec <b>cheaker-office.xml</b> mapē, piem., Documents\CHEAKER. Nokopē mapes ceļu: atver mapi un uzklikšķini adreses joslas tukšajā daļā. Ja ceļš sākas ar <code>\\</code> (mape uz servera), tas der uzreiz; ja ar <code>C:\</code> — mapei: Properties → Sharing → Share… → nokopē <b>Network Path</b>.</li>
-      <li>Word vai PowerPoint: <b>File → Options</b>. Logā kreisajā pusē apakšā <b>Trust Center</b>, labajā pusē rindā “Microsoft … Trust Center” poga <b>Trust Center Settings…</b>.</li>
-      <li>Logā <b>Trust Center</b> kreisajā pusē <b>Trusted Add-in Catalogs</b> → <b>Catalog Url</b>: ielīmē ceļu → <b>Add catalog</b> → atzīmē <b>Show in Menu</b> → OK → OK.</li>
-      <li>Aizver un atver programmu. <b>Insert → My Add-ins</b> (Microsoft 365: <b>Home → Add-ins → Advanced</b>) → <b>SHARED FOLDER</b> → <b>CHEAKER</b> → Add. Katalogs der abām programmām — Word un PowerPoint katrā jāpievieno vienreiz.</li></ol></details>
-    <details class="office-guide"><summary><b>Mac</b></summary><ol class="steps">
-      <li>Finder → <b>Cmd+Shift+G</b> → <code>~/Library/Containers/com.microsoft.Word/Data/Documents/</code> (PowerPoint: <code>com.microsoft.Powerpoint</code>).</li>
-      <li>Izveido mapi <b>wef</b> (ja nav) un ieliec tajā <b>cheaker-office.xml</b>. Restartē programmu → <b>Insert → My Add-ins → CHEAKER</b>.</li></ol></details>
-    <p class="note">Panelī metadati tiek nolasīti no Word/PowerPoint saglabātas kopijas — programma var pārrakstīt daļu ģenerēšanas pēdu (piem., lauku “Application”). Pilnai metadatu pārbaudei ievelc oriģinālo failu CHEAKER lapā.</p>
+    <div id="office-wiz"></div>
 
     <h2>Kā lietot</h2>
     <ol class="steps">
@@ -401,5 +389,6 @@
 <script src="aieval.js"></script>
 <script src="viewer.js"></script>
 <script src="office.js"></script>
+<script src="office-guide.js"></script>
 </body>
 </html>

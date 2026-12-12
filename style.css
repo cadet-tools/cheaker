@@ -592,3 +592,21 @@ body.loading-files #drop,body.loading-files #btn-folder{opacity:.55;pointer-even
 .office-guide{margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:8px 12px}.office-guide summary{cursor:pointer}
 
 .office-mode .drop,.office-mode #drop,.office-mode .dropzone{display:none!important}
+/* Office pievienošanas vednis */
+.office-link{display:inline-block;margin:0 0 10px;font-size:14px;font-weight:600;color:var(--accent);text-decoration:none}
+.ow{border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0 18px;background:var(--card,transparent)}
+.ow h3{margin:10px 0 8px;font-size:16px}.ow-head{display:flex;justify-content:flex-end}
+.ow-opts{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+.ow button{font:inherit;padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.ow button.on,.ow button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.ow .ow-sm{padding:5px 10px;font-size:13px}
+.ow-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ow-where{font-weight:700;font-size:13px;padding:4px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.ow-lang{margin-left:auto}.ow-lang .ow-opts{margin:0}.ow-lang button{padding:4px 9px;font-size:12px}
+.ow-bar{height:5px;border-radius:9px;background:var(--line);margin:10px 0 4px;overflow:hidden}.ow-bar i{display:block;height:100%;background:var(--accent)}
+.ow-body ol{margin:6px 0 0 20px;display:grid;gap:6px}.ow-body input{width:100%;margin-top:8px;padding:9px 10px;border-radius:9px;border:1px solid var(--line);font:inherit;background:transparent;color:var(--ink)}
+.ow-body code,.ow-copy code{background:var(--accent-soft);padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}
+.ow-copy{display:flex;align-items:center;gap:8px;margin:6px 0 10px}.ow-copy code{flex:1;min-width:0;padding:8px 10px}
+.ow-nav{display:flex;justify-content:space-between;align-items:center;margin-top:14px}.ow-done{font-weight:700;color:#22a06b}
+.ow-err{color:#d33}.ow .muted{color:var(--muted,#6b7280)}
+.office-mode .office-link{display:none}
+.ow-body ol{padding-left:0;margin-left:18px}
