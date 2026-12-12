@@ -9,7 +9,7 @@
    ========================================================= */
 (function (global) {
   'use strict';
-  const VERSION = '1.9';
+  const VERSION = '1.9.1';
   const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nrm = s => String(s || '').toLowerCase().replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   const wc = t => { t = String(t || '').trim(); return t ? (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length : 0; };
@@ -357,7 +357,7 @@
   .ac-pills{display:flex;flex-wrap:wrap;gap:6px}.ac-pill{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:550;padding:4px 10px;border-radius:20px;border:1px solid transparent;white-space:nowrap}
   .ac-pill.ok{color:var(--ok,var(--green,#15803d));background:rgba(22,163,74,.1);border-color:rgba(22,163,74,.22)}.ac-pill.miss{color:var(--med,var(--amber,#b45309));background:rgba(217,119,6,.1);border-color:rgba(217,119,6,.3)}.ac-pill.opt{color:var(--mute,var(--muted,#667));background:rgba(127,127,127,.08);border-color:rgba(127,127,127,.2)}
   .ac-rows{display:flex;flex-direction:column;gap:3px;margin-top:6px}.ac-row{display:grid;grid-template-columns:auto auto auto minmax(0,1fr);gap:8px;align-items:center;font-size:12.5px;min-width:0}
-  .ac-row b{white-space:nowrap}.ac-n{color:var(--mute,var(--muted,#667));min-width:22px}.ac-row i{font-style:normal;color:var(--mute,var(--muted,#667));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .ac-row b{white-space:nowrap}.ac-row>span{min-width:0;overflow-wrap:anywhere}.ac-row>span b{white-space:normal}.ac-row>span i{display:block;max-width:100%}.ac-n{color:var(--mute,var(--muted,#667));min-width:22px}.ac-row i{font-style:normal;color:var(--mute,var(--muted,#667));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   .ac,.ac *{min-width:0}.ac-ex{overflow-wrap:anywhere}
   @media (max-width:640px){.ac-grp{flex-direction:column;gap:4px}.ac-grp-l{width:auto;padding:0}.ac-row{grid-template-columns:auto minmax(0,1fr)}.ac-row .ac-n{display:none}.ac-row i{grid-column:1/-1}}`;
   let cssDone = false;
