@@ -1,0 +1,663 @@
+/* Failu pārbaude — viss notiek pārlūkā. Bibliotēkas: JSZip, exifr, SheetJS (CFB), pdf.js (ielādē pēc vajadzības). */
+'use strict';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const results = [];
+
+/* ---------------- Pazīmju katalogs ---------------- */
+const W = { high: 3, med: 2, low: 1, info: 0 };
+
+// Zināmi ģeneratori metadatos (creator, lastModifiedBy, Application, PDF Creator/Producer)
+const GENERATORS = [
+  { re: /\bopenai\b|chatgpt/i, lvl: 'high', t: 'Fails izveidots ar OpenAI/ChatGPT', d: 'Metadatos ierakstīts OpenAI vai ChatGPT — fails ģenerēts AI rīkā.' },
+  { re: /steve canny/i, lvl: 'high', t: 'python-pptx noklusējuma autors “Steve Canny”', d: 'Tas ir python-pptx bibliotēkas autora vārds sagatavē. Šādi .pptx failus ģenerē ChatGPT un citi AI rīki ar Python kodu.' },
+  { re: /python-pptx|python-docx|openpyxl|xlsxwriter|docx4j|apache poi|pptxgenjs|officegen|aspose|docx\.js|phpoffice|phpword|phppresentation/i, lvl: 'high', t: 'Fails ģenerēts ar programmēšanas bibliotēku', d: 'Šādas bibliotēkas cilvēki ikdienā nelieto; tās izmanto AI rīki un skripti, kas dokumentu uzraksta paši.' },
+  { re: /gamma\.app|\bgamma\b|tome\.app|beautiful\.ai|slidesai|magicslides|plus ai|presentations\.ai|decktopus|pitch\.com|copilot|gemini|claude|perplexity|jasper|writesonic|quillbot/i, lvl: 'high', t: 'AI prezentāciju/teksta rīks metadatos', d: 'Metadatos minēts AI satura ģenerēšanas rīks.' },
+  { re: /reportlab|weasyprint|wkhtmltopdf|pdf-lib|jspdf|fpdf|tcpdf|mpdf|pdfkit|headless ?chrome|puppeteer|playwright|pandoc|latex|xetex|pdftex/i, lvl: 'med', t: 'PDF ģenerēts ar programmu', d: 'PDF izveidots ar programmēšanas rīku, nevis eksportēts no Word/PowerPoint/Canva. Bieži tā PDF taisa AI rīki.' },
+];
+
+// Teksta pazīmes. Katrai: regex, līmenis, nosaukums, skaidrojums
+const TEXT_SIGNALS = [
+  { id:'utm-ai', re: /utm_source=(chatgpt\.com|openai|perplexity|copilot|gemini|claude)[^\s"'<>)]*/gi, lvl:'high', t:'Saite ar AI izsekošanas parametru', d:'Saites beigās ir utm_source=chatgpt.com (vai cita AI rīka nosaukums). Šādu parametru pievieno AI, kad tas iesaka avotu — saite kopēta no AI atbildes.' },
+  { id:'utm', re: /\?utm_source(?![=\w]*(chatgpt|openai|perplexity|copilot|gemini|claude))[^\s"'<>)]*/gi, lvl:'med', t:'Saite ar “utm_source” parametru', d:'Bieži apgriezta AI atlieka (…?utm_source=chatgpt.com). Pārbaudi pilno saiti.' },
+  { id:'share-google', re: /share\.google\/[\w-]+/gi, lvl:'low', t:'share.google saite', d:'Saīsināta Google kopīgošanas saite — bieži no Google meklētāja AI režīma vai lietotnes. Avots nav redzams.' },
+  { id:'md-bold', re: /\*\*[^*\n]{2,80}\*\*/g, lvl:'high', t:'Markdown treknraksts **…**', d:'Zvaigznītes ap vārdiem ir ChatGPT formatējums. Tekstu iekopēja no AI bez pārlasīšanas.' },
+  { id:'md-ital', re: /(^|[\s(])\*[“"„A-ZĀ-Ža-zā-ž][^*\n]{1,60}\*(?=[\s,.;:)]|$)/g, lvl:'high', t:'Markdown slīpraksts *…*', d:'Viena zvaigznīte ap vārdu (piem., *“Tēvija”*) — ChatGPT formatējums, iekopēts tieši.' },
+  { id:'md-head', re: /(^|\n)\s{0,3}#{2,4}\s+\S.{2,80}/g, lvl:'high', t:'Markdown virsraksts ###', d:'Restītes virsraksta priekšā — AI atbildes formatējums.' },
+  { id:'placeholder', re: /\[(gads|vārds|uzvārds|datums|autors|nosaukums|saite|avots|lappuse|lpp\.?|izdevējs|pilsēta|year|name|date|author|title|insert[^\]]*|your [^\]]*|URL)\]/gi, lvl:'high', t:'Neaizpildīta veidnes vieta […]', d:'AI uzrakstīja veidni ar aizpildāmām vietām (piem., [gads]), un tās palika neaizpildītas.' },
+  { id:'lorem', re: /lorem ipsum|dolor sit amet/gi, lvl:'med', t:'Lorem ipsum aizpildteksts', d:'Sagataves aizpildteksts nav nomainīts.' },
+  { id:'ai-meta-lv', re: /(saites ir aktīvas|uz tām var noklikšķināt|avotu saites ir klikšķināmas|saites ir klikšķināmas|secinājums veidots,? (pārstāstot|balstoties)|pārstāsts no avota|informācija (pieejama|pārbaudīta) (uz )?\d{1,2}\.|piezīme: izmantota informācija|kopēts teksts jāliek pēdiņās|pārstāstītam tekstam pēdiņas|ievadiet (tēmu|savu|šeit)|šeit (ir|būtu) (jūsu|tavs)|jūsu prezentācija|nomainiet (šo|ar)|aizstājiet ar|pielāgojiet (pēc|savai))/gi, lvl:'high', t:'AI paskaidrojums vai instrukcija tekstā', d:'Teikums, ko raksta AI (par saitēm, avotu pārstāstu vai norādījumi lietotājam), nevis skolēns par savu darbu.' },
+  { id:'ai-meta-en', re: /(as an ai( language)? model|i hope this helps|here is (a|the|your)|certainly!|feel free to|let me know if|in this presentation, we will|knowledge cutoff)/gi, lvl:'high', t:'AI frāze angliski', d:'Tipiska AI tērzēšanas frāze, iekopēta tekstā.' },
+  { id:'ai-meta-ru', re: /(как языковая модель|надеюсь, это поможет|вот (ваш|пример)|конечно!)/gi, lvl:'high', t:'AI frāze krieviski', d:'Tipiska AI tērzēšanas frāze krievu valodā.' },
+  { id:'ru-ui', re: /маркер списка|рисунок \d|заголовок слайда|текст слайда|объект \d/gi, lvl:'med', t:'Krievu UI teksts iekopēts', d:'Piem., “Маркер списка” — saraksta zīmes apraksts, kas iekopēts no citas programmas/AI ar krievu valodas iestatījumiem.' },
+  { id:'year-list', re: /(^|\n|[.!?]\s)1\. gad(ā|s|u)(?=[\s,.;:]|$)/g, lvl:'low', t:'“1. gadā” — iespējams pazudis gadskaitlis', d:'Ja te bija gadskaitlis (piem., 1880. gadā), Markdown to pārvērta par saraksta numuru “1.” — tipiska kļūda, kopējot no ChatGPT.' },
+  { id:'citations', re: /\[\d{1,2}\](\s*\[\d{1,2}\]){0,4}/g, lvl:'low', t:'Atsauces [1], [2] tekstā', d:'Numurētas atsauces pie katra teikuma — raksturīgas AI meklēšanas atbildēm. Pārbaudi, vai skolēns zina, kas ir katrs avots.', min:3 },
+  { id:'emdash', re: /\s—\s/g, lvl:'low', t:'Daudz garo domuzīmju “ — ”', d:'AI tekstos bieži lieto garo domuzīmi. Pati par sevi tā neko nepierāda.', min:6 },
+];
+
+/* ---------------- Palīgfunkcijas ---------------- */
+function fmtSize(n){ if(n<1024) return n+' B'; if(n<1048576) return (n/1024).toFixed(1)+' KB'; return (n/1048576).toFixed(2)+' MB'; }
+function fmtDate(d){ if(!d) return ''; const x = d instanceof Date ? d : new Date(d); if(isNaN(x)) return String(d);
+  return x.toLocaleString('lv-LV',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+function xml(str){ return new DOMParser().parseFromString(str, 'application/xml'); }
+function firstText(doc, local){ const el = doc.getElementsByTagNameNS('*', local)[0]; return el ? el.textContent : null; }
+function words(s){ return (s.match(/[\p{L}\p{N}]+/gu) || []).length; }
+function snippet(text, idx, len){ const a = Math.max(0, idx-60), b = Math.min(text.length, idx+len+60);
+  return (a>0?'…':'') + esc(text.slice(a, idx)) + '<mark>' + esc(text.slice(idx, idx+len)) + '</mark>' + esc(text.slice(idx+len, b)) + (b<text.length?'…':''); }
+function decodeText(buf){
+  const u8 = new Uint8Array(buf);
+  if(u8[0]===0xFF && u8[1]===0xFE) return new TextDecoder('utf-16le').decode(u8);
+  if(u8[0]===0xFE && u8[1]===0xFF) return new TextDecoder('utf-16be').decode(u8);
+  try { return new TextDecoder('utf-8', {fatal:true}).decode(u8); } catch(e){ return new TextDecoder('windows-1257').decode(u8); }
+}
+
+/* MD5 (kompakts, ArrayBuffer) */
+function md5(buf){
+  const k=[],s=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  for(let i=0;i<64;i++) k[i]=Math.floor(Math.abs(Math.sin(i+1))*2**32)>>>0;
+  const m=new Uint8Array(buf), l=m.length, n=(((l+8)>>>6)+1)*16, w=new Uint32Array(n);
+  for(let i=0;i<l;i++) w[i>>2]|=m[i]<<((i%4)*8);
+  w[l>>2]|=0x80<<((l%4)*8); w[n-2]=(l*8)>>>0; w[n-1]=Math.floor(l/536870912);
+  let a=0x67452301,b=0xefcdab89,c=0x98badcfe,d=0x10325476;
+  for(let i=0;i<n;i+=16){ let A=a,B=b,C=c,D=d;
+    for(let j=0;j<64;j++){ let f,g;
+      if(j<16){f=(B&C)|(~B&D);g=j;} else if(j<32){f=(D&B)|(~D&C);g=(5*j+1)%16;} else if(j<48){f=B^C^D;g=(3*j+5)%16;} else {f=C^(B|~D);g=(7*j)%16;}
+      const t=D; D=C; C=B; const x=(A+f+k[j]+w[i+g])>>>0; B=(B+((x<<s[j])|(x>>>(32-s[j]))))>>>0; A=t; }
+    a=(a+A)>>>0;b=(b+B)>>>0;c=(c+C)>>>0;d=(d+D)>>>0; }
+  return [a,b,c,d].map(v=>[0,8,16,24].map(sh=>((v>>>sh)&255).toString(16).padStart(2,'0')).join('')).join('');
+}
+async function sha(algo, buf){
+  if(!(window.crypto && crypto.subtle)) return '(nav pieejams — atver caur https vai localhost)';
+  const h = await crypto.subtle.digest(algo, buf); return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+/* Faila tips pēc pirmajiem baitiem */
+function sniff(u8, name){
+  const h = n => [...u8.slice(0,n)].map(b=>b.toString(16).padStart(2,'0')).join(' ');
+  const ext = (name.split('.').pop()||'').toLowerCase();
+  if(u8[0]===0x50&&u8[1]===0x4B&&u8[2]===0x03&&u8[3]===0x04) return {fam:'zip', label:'ZIP konteiners (Office Open XML / ZIP)', hex:h(16)};
+  if(u8[0]===0xD0&&u8[1]===0xCF&&u8[2]===0x11&&u8[3]===0xE0) return {fam:'ole', label:'OLE2 / vecais Office formāts (.doc/.ppt/.xls)', hex:h(16)};
+  if(u8[0]===0x25&&u8[1]===0x50&&u8[2]===0x44&&u8[3]===0x46) return {fam:'pdf', label:'PDF', hex:h(16)};
+  if(u8[0]===0xFF&&u8[1]===0xD8) return {fam:'img', label:'JPEG attēls', hex:h(16)};
+  if(u8[0]===0x89&&u8[1]===0x50&&u8[2]===0x4E&&u8[3]===0x47) return {fam:'img', label:'PNG attēls', hex:h(16)};
+  if(u8[0]===0x47&&u8[1]===0x49&&u8[2]===0x46) return {fam:'img', label:'GIF attēls', hex:h(16)};
+  if(u8[0]===0x52&&u8[1]===0x49&&u8[2]===0x46&&u8[3]===0x46&&u8[8]===0x57&&u8[9]===0x45) return {fam:'img', label:'WEBP attēls', hex:h(16)};
+  if(u8[4]===0x66&&u8[5]===0x74&&u8[6]===0x79&&u8[7]===0x70){ const br=String.fromCharCode(...u8.slice(8,12));
+    if(/hei|mif|avif|heix|msf1/.test(br)) return {fam:'img', label:'HEIC/AVIF attēls ('+br+')', hex:h(16)}; return {fam:'other', label:'ISO media ('+br+')', hex:h(16)}; }
+  if((u8[0]===0x49&&u8[1]===0x49&&u8[2]===0x2A)||(u8[0]===0x4D&&u8[1]===0x4D&&u8[3]===0x2A)) return {fam:'img', label:'TIFF attēls', hex:h(16)};
+  if(u8[0]===0x42&&u8[1]===0x4D) return {fam:'img', label:'BMP attēls', hex:h(16)};
+  if(u8[0]===0x37&&u8[1]===0x7A&&u8[2]===0xBC) return {fam:'arch', label:'7z arhīvs', hex:h(16)};
+  if(u8[0]===0x52&&u8[1]===0x61&&u8[2]===0x72) return {fam:'arch', label:'RAR arhīvs', hex:h(16)};
+  if(u8[0]===0x7B&&u8[1]===0x5C&&u8[2]===0x72&&u8[3]===0x74) return {fam:'text', label:'RTF dokuments', hex:h(16)};
+  if(['txt','md','csv','tsv','html','htm','json','xml','rtf','log','srt'].includes(ext)) return {fam:'text', label:'Teksta fails (.'+ext+')', hex:h(16)};
+  // heuristika: vai izskatās pēc teksta
+  let bin=0; for(let i=0;i<Math.min(u8.length,2048);i++){ const b=u8[i]; if(b===0||(b<9)||(b>13&&b<32)) bin++; }
+  if(bin<5) return {fam:'text', label:'Teksts (noteikts pēc satura)', hex:h(16)};
+  return {fam:'other', label:'Nezināms formāts', hex:h(16)};
+}
+
+/* ZIP centrālās direktorijas lasītājs — OS, laiki, failu saraksts */
+function readZipDir(u8){
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let eocd = -1;
+  for(let i=u8.length-22; i>=Math.max(0,u8.length-65557); i--){ if(dv.getUint32(i,true)===0x06054b50){ eocd=i; break; } }
+  if(eocd<0) return null;
+  const count = dv.getUint16(eocd+10,true); let p = dv.getUint32(eocd+16,true);
+  const entries=[]; const td = new TextDecoder();
+  for(let k=0;k<count && p+46<=u8.length;k++){
+    if(dv.getUint32(p,true)!==0x02014b50) break;
+    const made = dv.getUint16(p+4,true), t=dv.getUint16(p+12,true), d=dv.getUint16(p+14,true);
+    const nl=dv.getUint16(p+28,true), xl=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true);
+    const usize = dv.getUint32(p+24,true);
+    const name = td.decode(u8.subarray(p+46,p+46+nl));
+    const dt = `${((d>>9)&127)+1980}-${String((d>>5)&15).padStart(2,'0')}-${String(d&31).padStart(2,'0')} ${String(t>>11).padStart(2,'0')}:${String((t>>5)&63).padStart(2,'0')}:${String((t&31)*2).padStart(2,'0')}`;
+    entries.push({name, os: made>>8, dt, usize});
+    p += 46+nl+xl+cl;
+  }
+  return entries;
+}
+const OSNAME = {0:'MS-DOS/Windows',3:'Unix (Linux/macOS)',10:'Windows NTFS',19:'macOS',11:'MVS'};
+
+/* ---------------- Rezultāta objekts ---------------- */
+function newResult(name, size){
+  return { name, size, kind:'', sniff:null, hashes:{}, meta:[], units:[], links:[], media:[], signals:[], zip:null, thumb:null, notes:[], text:'' };
+}
+const addMeta = (r, sec, k, v, flag) => { if(v!==null && v!==undefined && v!=='') r.meta.push([sec,k,v,flag||'']); };
+const addSig = (r, lvl, t, d, ev) => { if(!r.signals.some(s=>s.t===t && s.ev===ev)) r.signals.push({lvl,t,d,ev:ev||''}); };
+
+function checkGenerators(r, value, field){
+  if(!value) return;
+  for(const g of GENERATORS){ if(g.re.test(value)){ addSig(r, g.lvl, g.t, g.d, field+': '+esc(value)); return; } }
+}
+
+/* Teksta pazīmes visiem formātiem; units = [{label, text, notes}] */
+function scanText(r){
+  const parts = [];
+  r.units.forEach(u => { parts.push({where:u.label, text:u.text||''}); if(u.notes) parts.push({where:u.label+' (piezīmes)', text:u.notes}); });
+  r.links.forEach(l => parts.push({where:'Saite ('+(l.where||'')+')', text:l.url}));
+  for(const s of TEXT_SIGNALS){
+    const hits=[];
+    for(const p of parts){ s.re.lastIndex=0; let m; while((m=s.re.exec(p.text))){ hits.push({where:p.where, sn:snippet(p.text, m.index, m[0].length)}); if(m[0].length===0) s.re.lastIndex++; if(hits.length>40) break; } }
+    if(hits.length >= (s.min||1)){
+      const ev = hits.slice(0,4).map(h=>`[${esc(h.where)}] ${h.sn}`).join('\n') + (hits.length>4?`\n… vēl ${hits.length-4}`:'');
+      addSig(r, s.lvl, s.t + (hits.length>1?` (${hits.length}×)`:''), s.d, ev);
+    }
+  }
+  // Kirilica latīņu vārdā (jaukts raksts) — kopēšanas pazīme
+  const mixed=[]; for(const p of parts){ const re=/[A-Za-zĀ-ž]+[Ѐ-ӿ]+[A-Za-zĀ-ž]*|[Ѐ-ӿ]+[A-Za-zĀ-ž]+/g; let m; while((m=re.exec(p.text))&&mixed.length<6){ if(/[a-zā-ž]/i.test(m[0])) mixed.push(`[${esc(p.where)}] ${snippet(p.text,m.index,m[0].length)}`); } }
+  if(mixed.length) addSig(r,'low','Kirilicas burti latviešu vārdā', 'Vārdā sajaukti latīņu un krievu burti (piem., “patriotismа”). Tas rodas, rakstot ar krievu tastatūru vai kopējot no krieviska avota — nav AI pierādījums.', mixed.join('\n'));
+  r.text = parts.map(p=>p.text).join('\n');
+}
+
+/* ---------------- Attēli (arī iekš Office failiem) ---------------- */
+function pngChunks(u8){
+  const out=[]; if(!(u8[0]===0x89&&u8[1]===0x50)) return out;
+  const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength); let p=8;
+  while(p+8<=u8.length && out.length<60){ const len=dv.getUint32(p); const type=String.fromCharCode(...u8.subarray(p+4,p+8));
+    if(['tEXt','iTXt','zTXt','caBX','eXIf'].includes(type)){
+      let s=''; try{ s=new TextDecoder('latin1').decode(u8.subarray(p+8,p+8+Math.min(len,4000))).replace(/\0+/g,' = ').replace(/[^\x20-\x7E -￿=\n]/g,''); }catch(e){}
+      out.push({type, text:s.slice(0,600)}); }
+    if(type==='IEND') break; p+=12+len; }
+  return out;
+}
+function bytesContain(u8, str){ const n=new TextEncoder().encode(str); outer: for(let i=0;i<=u8.length-n.length;i++){ for(let j=0;j<n.length;j++) if(u8[i+j]!==n[j]) continue outer; return true; } return false; }
+async function analyzeImageBytes(u8, label){
+  const info={label, fields:{}, ai:[]};
+  try{
+    const ex = await exifr.parse(u8, {tiff:true, exif:true, gps:true, xmp:true, iptc:true, icc:false, ihdr:true, jfif:true, mergeOutput:true, translateValues:true, reviveValues:true});
+    if(ex){ for(const [k,v] of Object.entries(ex)){ if(v===undefined||v===null) continue; if(typeof v==='object' && !(v instanceof Date) && !Array.isArray(v)) continue;
+      const val = v instanceof Date ? fmtDate(v) : Array.isArray(v) ? v.slice(0,8).join(', ') : String(v); if(val.length<300) info.fields[k]=val; } }
+  }catch(e){}
+  for(const c of pngChunks(u8)) info.fields['PNG '+c.type+(c.text.split(' = ')[0]?(': '+c.text.split(' = ')[0]):'')] = c.text.split(' = ').slice(1).join(' = ') || c.text;
+  const blob = Object.entries(info.fields).map(([k,v])=>k+'='+v).join('\n');
+  const AIRE = /\b(midjourney|dall[·\-\s]?e|stable ?diffusion|automatic1111|comfyui|novelai|invokeai|firefly|adobe ai|openai|chatgpt|gpt-4o|gpt-image|sora|imagen|gemini|bing image creator|designer\.microsoft|leonardo\.ai|ideogram|flux(\.1)?|runwayml|trainedAlgorithmicMedia|compositeWithTrainedAlgorithmicMedia|made with ai|ai[- ]generated|negative prompt|cfg scale)\b/i;
+  const m = blob.match(AIRE); if(m) info.ai.push({lvl:'high', t:'AI ģenerēta attēla metadati', ev:m[0]});
+  if(/(^|\n)PNG (tEXt|iTXt): (parameters|prompt|workflow)/i.test(blob)) info.ai.push({lvl:'high', t:'PNG satur ģenerēšanas uzvedni (prompt/parameters)', ev:''});
+  const probe = u8.length>6e6 ? u8.subarray(0,6e6) : u8;
+  if(bytesContain(probe,'c2pa')) info.ai.push({lvl:'med', t:'C2PA satura izcelsmes manifests', ev:'Attēlā ir C2PA (Content Credentials) dati — tos pievieno AI ģeneratori (OpenAI, Adobe Firefly, Google u.c.) un dažas kameras. Pārbaudi ar contentcredentials.org/verify.'});
+  if(info.fields.latitude || info.fields.GPSLatitude) info.gps = `${info.fields.latitude||info.fields.GPSLatitude}, ${info.fields.longitude||info.fields.GPSLongitude}`;
+  return info;
+}
+
+/* ---------------- Office Open XML (docx/pptx/xlsx) ---------------- */
+async function analyzeOOXML(r, u8){
+  const zip = await JSZip.loadAsync(u8);
+  const has = p => !!zip.file(p);
+  const read = async p => zip.file(p) ? zip.file(p).async('string') : null;
+  const dir = readZipDir(u8);
+  let type = has('ppt/presentation.xml') ? 'pptx' : has('word/document.xml') ? 'docx' : has('xl/workbook.xml') ? 'xlsx' : 'zip';
+  r.kind = {pptx:'PowerPoint prezentācija (.pptx)', docx:'Word dokuments (.docx)', xlsx:'Excel darbgrāmata (.xlsx)', zip:'ZIP arhīvs'}[type];
+
+  // --- metadati
+  const core = await read('docProps/core.xml'), app = await read('docProps/app.xml'), custom = await read('docProps/custom.xml');
+  const M = {};
+  if(core){ const d=xml(core); for(const k of ['title','subject','creator','keywords','description','lastModifiedBy','revision','created','modified','lastPrinted','category','contentStatus','language','identifier']) M[k]=firstText(d,k); }
+  if(app){ const d=xml(app); for(const k of ['Application','AppVersion','TotalTime','Words','Characters','Paragraphs','Slides','Notes','HiddenSlides','Pages','Lines','Company','Manager','Template','PresentationFormat','DocSecurity']) M[k]=firstText(d,k); }
+  addMeta(r,'Dokumenta īpašības','Autors (creator)',M.creator); addMeta(r,'Dokumenta īpašības','Pēdējais saglabāja',M.lastModifiedBy);
+  addMeta(r,'Dokumenta īpašības','Izveidots',M.created?fmtDate(M.created)+'  ('+M.created+')':null); addMeta(r,'Dokumenta īpašības','Mainīts',M.modified?fmtDate(M.modified)+'  ('+M.modified+')':null);
+  addMeta(r,'Dokumenta īpašības','Pēdējo reizi drukāts',M.lastPrinted); addMeta(r,'Dokumenta īpašības','Revīzija',M.revision);
+  addMeta(r,'Dokumenta īpašības','Nosaukums',M.title); addMeta(r,'Dokumenta īpašības','Tēma',M.subject); addMeta(r,'Dokumenta īpašības','Apraksts',M.description); addMeta(r,'Dokumenta īpašības','Atslēgvārdi',M.keywords); addMeta(r,'Dokumenta īpašības','Kategorija',M.category);
+  addMeta(r,'Programma','Lietotne',M.Application); addMeta(r,'Programma','Versija',M.AppVersion); addMeta(r,'Programma','Uzņēmums',M.Company); addMeta(r,'Programma','Vadītājs',M.Manager); addMeta(r,'Programma','Sagatave',M.Template);
+  addMeta(r,'Programma','Rediģēšanas laiks (TotalTime)', M.TotalTime!=null ? M.TotalTime+' min' : null);
+  addMeta(r,'Programma','Vārdi / rindkopas (pēc app.xml)', M.Words!=null ? `${M.Words} / ${M.Paragraphs??'?'}` : null);
+  addMeta(r,'Programma','Slaidi / piezīmes / slēptie', M.Slides!=null ? `${M.Slides} / ${M.Notes??0} / ${M.HiddenSlides??0}` : null);
+  addMeta(r,'Programma','Lappuses', M.Pages);
+  if(custom){ const d=xml(custom); [...d.getElementsByTagNameNS('*','property')].forEach(p=>addMeta(r,'Pielāgotās īpašības',p.getAttribute('name'),p.textContent)); }
+  const canvaTpl = M.created==='2006-08-16T00:00:00Z';
+  r.facts = { creator:M.creator, lastBy:M.lastModifiedBy, app:canvaTpl?'Canva (eksports)':M.Application, created:canvaTpl?null:M.created, modified:canvaTpl?null:M.modified, totalTime:canvaTpl?null:M.TotalTime };
+
+  checkGenerators(r, M.creator, 'Autors'); checkGenerators(r, M.lastModifiedBy, 'Pēdējais saglabāja'); checkGenerators(r, M.Application, 'Lietotne'); checkGenerators(r, M.description, 'Apraksts');
+  if(M.description && /generated by/i.test(M.description)) addSig(r,'high','Aprakstā “generated by …”','Dokumenta aprakstā norādīts ģenerators.', esc(M.description));
+
+  // --- sagatavju pirkstu nospiedumi
+  const isCanva = M.created==='2006-08-16T00:00:00Z' && (M.modified||'').startsWith('2011-08-01');
+  if(isCanva) addSig(r,'info','Eksportēts no Canva','Izveides/maiņas datumi (2006-08-16 / 2011-08-01) ir Canva eksporta sagataves zīme. Canva nesaglabā autoru un rediģēšanas laiku — pārbaudi saturu.','');
+  if(M.created==='2013-01-27T09:14:16Z') addSig(r,'high','python-pptx sagataves izveides datums (2013-01-27 09:14:16)','Šis precīzais datums ir python-pptx noklusējuma sagatavē. Fails sākotnēji ģenerēts ar Python kodu (tā .pptx taisa ChatGPT), pat ja vēlāk atvērts un saglabāts PowerPoint.', 'created = '+M.created);
+  if(M.created==='2013-12-23T23:15:00Z') addSig(r,'high','python-docx sagataves izveides datums','Šis datums ir python-docx noklusējuma sagatavē — dokuments ģenerēts ar kodu.', 'created = '+M.created);
+  if(M.created && M.modified && !isCanva){ const mins=(new Date(M.modified)-new Date(M.created))/60000;
+    addMeta(r,'Dokumenta īpašības','Starp izveidi un pēdējo maiņu', mins>=0 ? (mins<120? Math.round(mins)+' min' : (mins/60).toFixed(1)+' h') : 'mainīts PIRMS izveides', mins<0?'flag':''); }
+  if(M.creator && M.lastModifiedBy && M.creator.trim() && M.lastModifiedBy.trim() && M.creator.trim()!==M.lastModifiedBy.trim())
+    addSig(r,'info','Izveidoja un saglabāja dažādi lietotāji',`Autors “${esc(M.creator)}”, pēdējais saglabāja “${esc(M.lastModifiedBy)}”. Fails varētu būt saņemts no cita cilvēka vai cita datora.`,'');
+
+  // --- ZIP struktūra
+  if(dir){
+    const oss=[...new Set(dir.map(e=>e.os))], times=[...new Set(dir.map(e=>e.dt))];
+    r.zip = { entries: dir.length, os: oss.map(o=>OSNAME[o]||('OS '+o)).join(', '), times: times.length, sample: times.slice(0,3).join(' | ') };
+    addMeta(r,'ZIP struktūra','Ierakstu skaits',dir.length); addMeta(r,'ZIP struktūra','Arhivēts sistēmā',r.zip.os); addMeta(r,'ZIP struktūra','Dažādi laiki ierakstos', times.length+(times.length<=3?'  ('+r.zip.sample+')':''));
+    const office1980 = times.length===1 && times[0].startsWith('1980-01-01');
+    const msApp = /microsoft/i.test(M.Application||''), noEdit = (M.TotalTime==='0'||M.TotalTime==null) && (M.Words==='0'||M.Words==null);
+    if(office1980) addMeta(r,'ZIP struktūra','Interpretācija','1980-01-01 visiem ierakstiem — kā saglabā Microsoft Office (vai bibliotēka, kas to atdarina)');
+    else if(times.length===1) addMeta(r,'ZIP struktūra','Interpretācija','Visi ieraksti vienā sekundē — fails uzrakstīts ar programmu (eksports/ģenerators), nevis saglabāts Office');
+    if(oss.includes(3) && msApp && /office powerpoint|office word|excel$/i.test(M.Application||'') && !/macintosh/i.test(M.Application||''))
+      addSig(r,'med','Arhīvs veidots Unix sistēmā, bet metadatos “Microsoft Office”','Windows Office neveido Unix ZIP. Visticamāk, fails ģenerēts serverī (AI rīks/skripts), un “Microsoft Office” ir tikai sagataves ieraksts.', `ZIP OS: ${esc(r.zip.os)}; Lietotne: ${esc(M.Application)}`);
+    if(!isCanva && msApp && noEdit && times.length===1 && !office1980)
+      addSig(r,'med','Nav saglabāts PowerPoint/Word programmā','Rediģēšanas laiks 0, vārdu skaits 0, visi ZIP ieraksti vienā sekundē — fails nav saglabāts Office programmā, bet uzrakstīts ar rīku (ģenerators, Google/cits eksports).', `TotalTime=${M.TotalTime}, Words=${M.Words}, ZIP laiks ${esc(times[0])}`);
+    else if(!isCanva && msApp && M.TotalTime==='0' && type!=='xlsx')
+      addSig(r,'low','Rediģēšanas laiks 0 minūtes','Fails nav ticis rediģēts Office programmā (vai tika eksportēts no citas programmas).', 'TotalTime=0');
+  }
+
+  // --- saturs
+  if(type==='pptx') await pptxContent(r, zip, read);
+  else if(type==='docx') await docxContent(r, zip, read);
+  else if(type==='xlsx'){ try{ const wb=XLSX.read(u8,{type:'array'}); wb.SheetNames.forEach(n=>r.units.push({label:'Lapa: '+n, text:XLSX.utils.sheet_to_csv(wb.Sheets[n]).split('\n').slice(0,300).join('\n')})); }catch(e){ r.notes.push('Excel saturu neizdevās nolasīt: '+e.message); } }
+
+  // vārdu skaita salīdzinājums
+  const realWords = r.units.reduce((s,u)=>s+words(u.text||''),0);
+  addMeta(r,'Saturs','Vārdu skaits tekstā (saskaitīts)', realWords);
+  if(M.Words && +M.Words>0 && realWords>0 && Math.abs(+M.Words-realWords)/realWords>0.6) addMeta(r,'Saturs','Piezīme','app.xml vārdu skaits būtiski atšķiras no īstā — teksts mainīts ārpus Office vai metadati no citas versijas','flag');
+
+  // --- mediji
+  const media = Object.keys(zip.files).filter(p=>/\/media\//.test(p) && !zip.files[p].dir);
+  for(const p of media.slice(0,60)){
+    const b = await zip.file(p).async('uint8array');
+    const it = {name:p.split('/').pop(), size:b.length, path:p};
+    if(/\.(png|jpe?g|gif|webp|bmp|tiff?)$/i.test(p)){
+      it.url = URL.createObjectURL(new Blob([b]));
+      if(b.length < 25e6){ const info = await analyzeImageBytes(b, it.name); it.info=info; info.ai.forEach(a=>addSig(r,a.lvl,a.t+' — '+it.name,'Attēls prezentācijā/dokumentā satur ģenerēšanas pazīmes.', esc(a.ev))); }
+    }
+    r.media.push(it);
+  }
+  if(media.length>60) r.notes.push(`Parādīti 60 no ${media.length} mediju failiem.`);
+  const th = zip.file('docProps/thumbnail.jpeg') || zip.file('docProps/thumbnail.png');
+  if(th) r.thumb = URL.createObjectURL(new Blob([await th.async('uint8array')]));
+
+  // tēma (sagatave)
+  const theme = Object.keys(zip.files).find(p=>/theme\/theme1\.xml$/.test(p));
+  if(theme){ const t = await read(theme); const m = t && t.match(/<a:theme[^>]*name="([^"]*)"/); if(m){ addMeta(r,'Programma','Dizaina tēma',m[1]); r.facts.theme=m[1]; } }
+}
+
+async function relsOf(zip, path){
+  const rp = path.replace(/([^/]+)$/,'_rels/$1.rels'); const f = zip.file(rp); if(!f) return [];
+  const d = xml(await f.async('string'));
+  return [...d.getElementsByTagNameNS('*','Relationship')].map(e=>({id:e.getAttribute('Id'), type:(e.getAttribute('Type')||'').split('/').pop(), target:e.getAttribute('Target'), ext:e.getAttribute('TargetMode')==='External'}));
+}
+function resolvePath(base, target){ if(target.startsWith('/')) return target.slice(1); const parts=base.split('/'); parts.pop(); for(const seg of target.split('/')){ if(seg==='..') parts.pop(); else if(seg!=='.') parts.push(seg); } return parts.join('/'); }
+const NS_A='http://schemas.openxmlformats.org/drawingml/2006/main';
+function paraJoin(p, ns, tLocal){ let s=''; for(const e of p.getElementsByTagNameNS(ns,'*')){ if(e.localName===tLocal) s+=e.textContent; else if(e.localName==='br'||e.localName==='cr') s+='\n'; else if(e.localName==='tab') s+='\t'; } return s; }
+function drawingText(doc){
+  return [...doc.getElementsByTagNameNS(NS_A,'p')].map(p=>paraJoin(p,NS_A,'t')).filter(s=>s.trim()).join('\n');
+}
+
+async function pptxContent(r, zip, read){
+  const pres = xml(await read('ppt/presentation.xml'));
+  const prels = await relsOf(zip,'ppt/presentation.xml');
+  let order = [...pres.getElementsByTagNameNS('*','sldId')].map(s=>{ const rid=s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||s.getAttribute('r:id'); const rel=prels.find(x=>x.id===rid); return rel?resolvePath('ppt/presentation.xml',rel.target):null; }).filter(Boolean);
+  if(!order.length) order = Object.keys(zip.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));
+  let i=0;
+  for(const sp of order){
+    i++; const sx = await read(sp); if(!sx) continue; const sd = xml(sx);
+    const hidden = sd.documentElement.getAttribute('show')==='0';
+    const rels = await relsOf(zip, sp);
+    let notes='';
+    const nrel = rels.find(x=>x.type==='notesSlide'); if(nrel){ const nx=await read(resolvePath(sp,nrel.target)); if(nx){ notes = drawingText(xml(nx)).split('\n').filter(l=>!/^\d+$/.test(l.trim())).join('\n'); } }
+    rels.filter(x=>x.ext && x.type==='hyperlink').forEach(x=>r.links.push({url:x.target, where:'slaids '+i}));
+    // attēlu alt teksti
+    const alts=[...sd.getElementsByTagNameNS('*','cNvPr')].map(e=>e.getAttribute('descr')).filter(Boolean);
+    r.units.push({label:`Slaids ${i}${hidden?' (SLĒPTS)':''}`, text:drawingText(sd), notes, alts});
+  }
+  if(r.units.some(u=>u.notes)) addMeta(r,'Saturs','Slaidi ar runātāja piezīmēm', r.units.filter(u=>u.notes).length);
+}
+
+async function docxContent(r, zip, read){
+  const NS_W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const paraText = d => [...d.getElementsByTagNameNS(NS_W,'p')].map(p=>paraJoin(p,NS_W,'t')).filter(s=>s.trim()).join('\n');
+  const doc = xml(await read('word/document.xml'));
+  r.units.push({label:'Dokumenta teksts', text:paraText(doc)});
+  for(const [p,l] of [['word/footnotes.xml','Zemsvītras piezīmes'],['word/endnotes.xml','Beigu piezīmes'],['word/comments.xml','Komentāri']]){ const x=await read(p); if(x){ const t=paraText(xml(x)); if(t.trim()) r.units.push({label:l, text:t}); } }
+  // labojumu autori
+  const authors = new Set(); [...doc.getElementsByTagNameNS(NS_W,'ins'),...doc.getElementsByTagNameNS(NS_W,'del')].forEach(e=>{ const a=e.getAttributeNS(NS_W,'author')||e.getAttribute('w:author'); if(a) authors.add(a); });
+  const cx = await read('word/comments.xml'); if(cx){ [...xml(cx).getElementsByTagNameNS(NS_W,'comment')].forEach(e=>{ const a=e.getAttributeNS(NS_W,'author')||e.getAttribute('w:author'); if(a) authors.add(a+' (komentārs)'); }); }
+  const people = await read('word/people.xml'); if(people){ [...xml(people).getElementsByTagNameNS('*','person')].forEach(e=>authors.add((e.getAttributeNS('*','author')||e.getAttribute('w15:author'))+' (people.xml)')); }
+  if(authors.size) addMeta(r,'Saturs','Labojumu/komentāru autori',[...authors].join(', '));
+  // rsid — saglabāšanas sesijas
+  const st = await read('word/settings.xml');
+  if(st){ const n = (st.match(/<w:rsid w:val=/g)||[]).length + (st.match(/<w:rsidRoot /g)||[]).length;
+    addMeta(r,'Saturs','Word rediģēšanas sesijas (rsid)', n);
+    const wc = words(r.units[0].text);
+    if(n<=2 && wc>300) addSig(r,'low','Garš teksts ar 1–2 rediģēšanas sesijām',`Dokumentā ${wc} vārdi, bet Word to saglabājis tikai ${n} sesijās — teksts, visticamāk, ielīmēts vienā piegājienā.`, `rsid = ${n}`);
+    if(n===0) addSig(r,'med','Nav Word rediģēšanas sesiju (rsid)','Word katrā saglabāšanā pievieno rsid. To trūkums nozīmē, ka dokuments nav saglabāts Word programmā (ģenerēts vai eksportēts).','');
+  } else addSig(r,'med','Nav word/settings.xml','Dokumentam trūkst Word iestatījumu faila — tipiski ģenerētiem (python-docx u.c.) vai citu programmu eksportētiem failiem.','');
+  const rels = await relsOf(zip,'word/document.xml'); rels.filter(x=>x.ext && x.type==='hyperlink').forEach(x=>r.links.push({url:x.target, where:'dokuments'}));
+}
+
+/* ---------------- Vecie formāti (OLE2: .doc .ppt .xls) ---------------- */
+function readPropertySet(u8){
+  const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength); const out={};
+  if(u8.length<48) return out;
+  const nsets=dv.getUint32(24,true); if(!nsets) return out;
+  const off=dv.getUint32(44,true); const nprops=dv.getUint32(off+4,true);
+  let cp=1252; const raw=[];
+  for(let i=0;i<nprops && off+8+i*8+8<=u8.length;i++){ raw.push([dv.getUint32(off+8+i*8,true), dv.getUint32(off+12+i*8,true)]); }
+  for(const [id,po] of raw){ if(id===1){ cp=dv.getUint16(off+po+4,true); } }
+  const decName = cp===65001?'utf-8':cp===1200?'utf-16le':'windows-'+cp;
+  for(const [id,po] of raw){ const p=off+po; if(p+4>u8.length) continue; const vt=dv.getUint16(p,true);
+    try{
+      if(vt===0x1E){ const len=dv.getUint32(p+4,true); let td; try{ td=new TextDecoder(decName); }catch(e){ td=new TextDecoder('windows-1252'); } out[id]=td.decode(u8.subarray(p+8,p+8+len)).replace(/\0+$/,''); }
+      else if(vt===0x1F){ const len=dv.getUint32(p+4,true); out[id]=new TextDecoder('utf-16le').decode(u8.subarray(p+8,p+8+len*2)).replace(/\0+$/,''); }
+      else if(vt===0x03){ out[id]=dv.getInt32(p+4,true); }
+      else if(vt===0x02){ out[id]=dv.getInt16(p+4,true); }
+      else if(vt===0x40){ const lo=dv.getUint32(p+4,true), hi=dv.getUint32(p+8,true); out[id]={ft: hi*4294967296+lo}; }
+    }catch(e){}
+  }
+  return out;
+}
+const ftToDate = ft => new Date(ft/10000 - 11644473600000);
+function utf16Runs(u8, min=5){
+  const out=[]; let cur='';
+  for(let i=0;i+1<u8.length;i+=2){ const c=u8[i]|(u8[i+1]<<8);
+    if((c>=32&&c<0xD800&&c!==0xFFFF)||c===10||c===13){ cur+=String.fromCharCode(c); } else { if(cur.trim().length>=min && /\p{L}{3}/u.test(cur)) out.push(cur.trim()); cur=''; } }
+  if(cur.trim().length>=min) out.push(cur.trim());
+  return out;
+}
+async function analyzeOLE(r, u8){
+  let cfb; try{ cfb = XLSX.CFB.read(u8,{type:'array'}); }catch(e){ r.notes.push('OLE struktūru neizdevās nolasīt: '+e.message); return; }
+  const names = cfb.FullPaths.map(p=>p.split('/').filter(Boolean).pop()||'');
+  const get = n => { const i=cfb.FullPaths.findIndex(p=>p.endsWith('/'+n)); return i>=0 ? cfb.FileIndex[i].content : null; };
+  const isPpt = names.includes('PowerPoint Document'), isDoc = names.includes('WordDocument'), isXls = names.includes('Workbook')||names.includes('Book');
+  r.kind = isPpt?'PowerPoint 97–2003 (.ppt)':isDoc?'Word 97–2003 (.doc)':isXls?'Excel 97–2003 (.xls)':'OLE2 konteiners';
+  const si = get('\u0005SummaryInformation'), dsi = get('\u0005DocumentSummaryInformation');
+  const S = si ? readPropertySet(new Uint8Array(si)) : {}, D = dsi ? readPropertySet(new Uint8Array(dsi)) : {};
+  const T = v => v && v.ft ? fmtDate(ftToDate(v.ft)) : v;
+  addMeta(r,'Dokumenta īpašības','Nosaukums',S[2]); addMeta(r,'Dokumenta īpašības','Tēma',S[3]); addMeta(r,'Dokumenta īpašības','Autors',S[4]); addMeta(r,'Dokumenta īpašības','Atslēgvārdi',S[5]); addMeta(r,'Dokumenta īpašības','Komentāri',S[6]);
+  addMeta(r,'Dokumenta īpašības','Sagatave',S[7]); addMeta(r,'Dokumenta īpašības','Pēdējais saglabāja',S[8]); addMeta(r,'Dokumenta īpašības','Revīzija',S[9]);
+  const edit = S[10] && S[10].ft!=null ? Math.round(S[10].ft/600000000) : null; addMeta(r,'Programma','Rediģēšanas laiks', edit!=null? edit+' min':null);
+  addMeta(r,'Dokumenta īpašības','Izveidots',T(S[12])); addMeta(r,'Dokumenta īpašības','Saglabāts',T(S[13])); addMeta(r,'Dokumenta īpašības','Drukāts',T(S[11]));
+  addMeta(r,'Programma','Lietotne',S[18]); addMeta(r,'Programma','Lappuses/slaidi',S[14]); addMeta(r,'Programma','Vārdi',S[15]); addMeta(r,'Programma','Uzņēmums',D[15]); addMeta(r,'Programma','Vadītājs',D[14]);
+  r.facts={creator:S[4], lastBy:S[8], app:S[18], created:S[12]&&S[12].ft?ftToDate(S[12].ft).toISOString():null, modified:S[13]&&S[13].ft?ftToDate(S[13].ft).toISOString():null, totalTime:edit};
+  checkGenerators(r,S[4],'Autors'); checkGenerators(r,S[8],'Pēdējais saglabāja'); checkGenerators(r,S[18],'Lietotne');
+  if(S[4] && S[8] && S[4]!==S[8]) addSig(r,'info','Izveidoja un saglabāja dažādi lietotāji',`Autors “${esc(S[4])}”, pēdējais saglabāja “${esc(S[8])}”.`,'');
+  addMeta(r,'Struktūra','Plūsmas', names.filter(Boolean).slice(0,40).join(', '));
+  if(isXls){ try{ const wb=XLSX.read(u8,{type:'array'}); wb.SheetNames.forEach(n=>r.units.push({label:'Lapa: '+n, text:XLSX.utils.sheet_to_csv(wb.Sheets[n]).split('\n').slice(0,300).join('\n')})); }catch(e){} }
+  else { const main = get(isPpt?'PowerPoint Document':'WordDocument'); const extra = isDoc ? (get('1Table')||get('0Table')) : null;
+    let runs = main ? utf16Runs(new Uint8Array(main)) : [];
+    if(isDoc && main){ // Word glabā tekstu arī 8-bitu formā
+      const s8 = new TextDecoder('windows-1257').decode(new Uint8Array(main)).match(/[\p{L}\p{N}\p{P}\s]{25,}/gu)||[]; if(s8.join('').length > runs.join('').length) runs = s8.map(s=>s.trim()); }
+    r.units.push({label:'Teksts (aptuveni — vecais formāts)', text:runs.join('\n')});
+    r.notes.push('Vecajos formātos teksts izgūts aptuveni. Precīzākai pārbaudei atver failu PowerPoint/Word un saglabā kā .pptx/.docx.'); }
+}
+
+/* ---------------- PDF ---------------- */
+let pdfjsLib = null;
+async function loadPdfJs(){
+  if(pdfjsLib) return pdfjsLib;
+  pdfjsLib = await import('./lib/pdf.min.mjs');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.min.mjs', location.href).href;
+  return pdfjsLib;
+}
+function pdfToISO(s){ if(!s) return null; const m=String(s).match(/D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?([Z+\-])?(\d{2})?'?(\d{2})?/); if(!m) return null;
+  const d=new Date(`${m[1]}-${m[2]||'01'}-${m[3]||'01'}T${m[4]||'00'}:${m[5]||'00'}:${m[6]||'00'}${m[7]==='Z'||!m[7]?'Z':m[7]+(m[8]||'00')+':'+(m[9]||'00')}`); return isNaN(d)?null:d.toISOString(); }
+function pdfDate(s){ if(!s) return null; const m=String(s).match(/D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?([Z+\-])?(\d{2})?'?(\d{2})?/); if(!m) return s;
+  const iso=`${m[1]}-${m[2]||'01'}-${m[3]||'01'}T${m[4]||'00'}:${m[5]||'00'}:${m[6]||'00'}${m[7]==='Z'||!m[7]?'Z':m[7]+(m[8]||'00')+':'+(m[9]||'00')}`; const d=new Date(iso); return isNaN(d)?s:fmtDate(d)+'  ('+s+')'; }
+async function analyzePDF(r, u8){
+  r.kind='PDF dokuments';
+  // neapstrādāta Info vārdnīca kā rezerve (strādā arī bez pdf.js)
+  const head = new TextDecoder('latin1').decode(u8.length>3e6? new Uint8Array([...u8.subarray(0,1.5e6),...u8.subarray(u8.length-1.5e6)]) : u8);
+  const incr = (head.match(/%%EOF/g)||[]).length; addMeta(r,'Struktūra','Saglabāšanas reizes (%%EOF)', incr, incr>1?'':'');
+  if(incr>1) addMeta(r,'Struktūra','Interpretācija','PDF vairākkārt papildināts (inkrementāli saglabājumi) — mainīts pēc izveides');
+  let lib; try{ lib = await loadPdfJs(); }catch(e){
+    r.notes.push('PDF lasītājs neielādējās (atver rīku caur GitHub Pages vai lokālu serveri, ne kā failu no diska). Parādīti tikai pamata metadati.');
+    for(const k of ['Author','Creator','Producer','CreationDate','ModDate','Title']){ const m=head.match(new RegExp('/'+k+'\\s*\\(([^)]*)\\)')); if(m) addMeta(r,'PDF Info',k, /Date/.test(k)?pdfDate(m[1]):m[1]); }
+    return; }
+  const pdf = await lib.getDocument({data:u8.slice()}).promise;
+  const md = await pdf.getMetadata().catch(()=>({}));
+  const I = md.info||{};
+  addMeta(r,'PDF Info','Nosaukums',I.Title); addMeta(r,'PDF Info','Autors',I.Author); addMeta(r,'PDF Info','Tēma',I.Subject); addMeta(r,'PDF Info','Atslēgvārdi',I.Keywords);
+  addMeta(r,'PDF Info','Izveidoja (Creator)',I.Creator); addMeta(r,'PDF Info','Producents (Producer)',I.Producer);
+  addMeta(r,'PDF Info','Izveidots',pdfDate(I.CreationDate)); addMeta(r,'PDF Info','Mainīts',pdfDate(I.ModDate)); addMeta(r,'PDF Info','PDF versija',I.PDFFormatVersion);
+  addMeta(r,'PDF Info','Lappuses',pdf.numPages);
+  if(md.metadata){ try{ for(const [k,v] of Object.entries(md.metadata.getAll())) if(v && String(v).length<400) addMeta(r,'XMP metadati',k, Array.isArray(v)?v.join(', '):String(v)); }catch(e){} }
+  r.facts={creator:I.Author, lastBy:null, app:[I.Creator,I.Producer].filter(Boolean).join(' / '), created:pdfToISO(I.CreationDate), modified:pdfToISO(I.ModDate), totalTime:null};
+  checkGenerators(r,I.Author,'Autors'); checkGenerators(r,I.Creator,'Creator'); checkGenerators(r,I.Producer,'Producer');
+  if(/canva/i.test((I.Creator||'')+(I.Producer||''))) addSig(r,'info','Eksportēts no Canva','PDF izveidots Canva. Autors ir Canva konta vārds — pārbaudi, vai tas sakrīt ar skolēnu.', I.Author?'Autors: '+esc(I.Author):'');
+  if(/microsoft.*print to pdf/i.test(I.Producer||'')) addSig(r,'info','Izdrukāts uz “Microsoft Print to PDF”','PDF izveidots, drukājot no programmas — oriģinālā faila metadati zuduši.','');
+  if(/skia\/pdf/i.test(I.Producer||'') && !/canva/i.test(I.Creator||'')) addSig(r,'info','PDF no pārlūka (Chrome “Saglabāt kā PDF”)','Izdrukāts no tīmekļa lapas vai tiešsaistes rīka (Google Docs, Canva u.c.).', esc(I.Producer));
+  const pages = Math.min(pdf.numPages, 150);
+  for(let p=1;p<=pages;p++){
+    const pg = await pdf.getPage(p);
+    const tc = await pg.getTextContent(); let txt=''; let lastY=null;
+    for(const it of tc.items){ if(lastY!==null && Math.abs(it.transform[5]-lastY)>4) txt+='\n'; else if(txt && !txt.endsWith(' ') && !txt.endsWith('\n')) txt+=' '; txt+=it.str; lastY=it.transform[5]; }
+    r.units.push({label:'Lappuse '+p, text:txt.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n')});
+    const ann = await pg.getAnnotations(); ann.filter(a=>a.url).forEach(a=>r.links.push({url:a.url, where:'lpp. '+p}));
+    if(p===1){ try{ const vp=pg.getViewport({scale:0.6}); const c=document.createElement('canvas'); c.width=vp.width; c.height=vp.height; await pg.render({canvasContext:c.getContext('2d'), viewport:vp}).promise; r.thumb=c.toDataURL('image/jpeg',0.8); }catch(e){} }
+  }
+  if(pdf.numPages>pages) r.notes.push(`Teksts nolasīts pirmajām ${pages} no ${pdf.numPages} lappusēm.`);
+  // URL tekstā (Canva PDF saites bieži ir tikai teksts)
+  const tot = r.units.map(u=>u.text).join('\n'); (tot.match(/https?:\/\/[^\s)"'<>]+/g)||[]).forEach(u=>{ if(!r.links.some(l=>l.url===u)) r.links.push({url:u, where:'teksts'}); });
+  const realWords = words(tot); addMeta(r,'Saturs','Vārdu skaits tekstā', realWords);
+  if(realWords<20 && pdf.numPages>0) r.notes.push('PDF gandrīz nav teksta — iespējams, tas ir skenēts vai teksts pārvērsts attēlos. Teksta pazīmes nevar pārbaudīt.');
+}
+
+/* ---------------- Attēla fails ---------------- */
+async function analyzeImage(r, u8, file){
+  r.kind = r.sniff.label;
+  const info = await analyzeImageBytes(u8, r.name);
+  for(const [k,v] of Object.entries(info.fields)) addMeta(r,'Attēla metadati (EXIF/XMP/IPTC)',k,v);
+  if(!Object.keys(info.fields).length) addMeta(r,'Attēla metadati (EXIF/XMP/IPTC)','—','Metadatu nav (noņemti — tā dara ekrānuzņēmumi, sociālie tīkli, tērzēšanas lietotnes un daudzi AI rīki)');
+  info.ai.forEach(a=>addSig(r,a.lvl,a.t,'Attēlā atrastas AI ģenerēšanas vai satura izcelsmes pazīmes.', esc(a.ev)));
+  const soft = info.fields.Software || info.fields.CreatorTool || ''; if(soft) checkGenerators(r, soft, 'Programma');
+  if(info.gps) addSig(r,'info','Attēlā ir GPS koordinātes','Attēls uzņemts ar ierīci, kas saglabāja atrašanās vietu. Ievēro privātumu.', esc(info.gps));
+  if(info.fields.Make || info.fields.Model) addSig(r,'info','Uzņemts ar kameru/tālruni', 'Metadatos ir ierīces ražotājs/modelis — liecina par īstu fotogrāfiju (metadatus var arī viltot).', esc([info.fields.Make,info.fields.Model].filter(Boolean).join(' ')));
+  r.facts={creator:info.fields.Artist||info.fields.creator||null, lastBy:null, app:soft||null, created:info.fields.DateTimeOriginal||info.fields.CreateDate||null, modified:info.fields.ModifyDate||null};
+  if(!/heic|avif|tiff/i.test(r.kind)) r.thumb = URL.createObjectURL(file);
+}
+
+/* ---------------- Teksta fails ---------------- */
+async function analyzeTextFile(r, u8){
+  r.kind = r.sniff.label;
+  let t = decodeText(u8.buffer.slice(u8.byteOffset, u8.byteOffset+u8.byteLength));
+  addMeta(r,'Teksts','Rakstzīmes', t.length); addMeta(r,'Teksts','Rindas', t.split('\n').length);
+  if(/\.html?$/i.test(r.name) || /^\s*<(!doctype|html)/i.test(t)){
+    const d = new DOMParser().parseFromString(t,'text/html');
+    [...d.querySelectorAll('meta[name],meta[property]')].forEach(m=>addMeta(r,'HTML meta', m.getAttribute('name')||m.getAttribute('property'), m.getAttribute('content')));
+    [...d.querySelectorAll('a[href]')].forEach(a=>r.links.push({url:a.getAttribute('href'), where:'html'}));
+    const gen = d.querySelector('meta[name=generator]'); if(gen) checkGenerators(r, gen.content, 'generator');
+    t = d.body ? d.body.innerText || d.body.textContent : t;
+  } else if(/^\{\\rtf/.test(t)){ const gm=t.match(/\{\\\*\\generator ([^;}]*)/); if(gm){ addMeta(r,'RTF','Ģenerators',gm[1]); checkGenerators(r,gm[1],'RTF generator'); } t = t.replace(/\\'[0-9a-f]{2}|\\[a-z]+-?\d* ?|[{}]/gi,''); }
+  (t.match(/https?:\/\/[^\s)"'<>\]]+/g)||[]).forEach(u=>{ if(!r.links.some(l=>l.url===u)) r.links.push({url:u, where:'teksts'}); });
+  r.units.push({label:'Saturs', text:t.slice(0, 400000)});
+  addMeta(r,'Teksts','Vārdi', words(t));
+}
+
+/* ---------------- Saites (Canva, Google u.c.) ---------------- */
+function analyzeLink(url){
+  const r = newResult(url, 0); r.kind='Saite'; r.isLink=true;
+  let u; try{ u = new URL(url.trim()); }catch(e){ r.notes.push('Nederīga saite.'); return r; }
+  addMeta(r,'Saite','Domēns',u.hostname); addMeta(r,'Saite','Ceļš',u.pathname);
+  for(const [k,v] of u.searchParams) addMeta(r,'Parametri',k,v);
+  r.links.push({url:u.href, where:'ievadīta saite'});
+  const h = u.hostname.replace(/^www\./,'');
+  if(/canva\.(com|site)$|canva\.link$/.test(h)){
+    const m = u.pathname.match(/\/design\/([^/]+)\/([^/]+)\/(view|edit|watch|present)/);
+    if(m){ addMeta(r,'Canva','Dizaina ID',m[1]); addMeta(r,'Canva','Piekļuves žetons',m[2]); addMeta(r,'Canva','Režīms',{view:'Skatīšanās (tikai lasīt)',edit:'Rediģēšana — skolēns iedeva rediģēšanas tiesības!',watch:'Video/prezentācija',present:'Prezentēšana'}[m[3]], m[3]==='edit'?'flag':''); }
+    if(u.searchParams.get('utm_source')) addMeta(r,'Canva','Kā saite iegūta', {viewer:'Nokopēta no skatītāja režīma (Kopīgot → Saite)', sharebutton:'Kopīgot poga', editor:'No redaktora'}[u.searchParams.get('utm_source')] || u.searchParams.get('utm_source'));
+    addSig(r,'info','Canva saturu pārlūks nevar nolasīt','Canva bloķē automātisku lasīšanu. Atver saiti → Kopīgot → Lejupielādēt → PDF (vai PPTX) un ievelc failu šeit. Lejupielādētajā PDF būs autora konta vārds un izveides laiks.','');
+    r.open = u.href;
+  } else if(/docs\.google\.com$/.test(h)){
+    const m = u.pathname.match(/\/(presentation|document|spreadsheets)\/d\/([\w-]+)/);
+    if(m){ const fmt={presentation:'pptx',document:'docx',spreadsheets:'xlsx'}[m[1]];
+      r.download = `https://docs.google.com/${m[1]}/d/${m[2]}/export/${m[1]==='spreadsheets'?'?format=xlsx':fmt}`;
+      if(m[1]!=='spreadsheets') r.download = `https://docs.google.com/${m[1]}/d/${m[2]}/export/${fmt}`;
+      r.pdf = `https://docs.google.com/${m[1]}/d/${m[2]}/export/pdf`;
+      addMeta(r,'Google','Dokumenta ID',m[2]);
+      addSig(r,'info','Google fails — lejupielādē un pārbaudi','Spied “Lejupielādēt” zemāk (ja dokuments ir kopīgots, tiks lejupielādēts .'+fmt+'), tad ievelc failu šeit. Versiju vēsturi (kas un kad rakstīja) redzi Google: Fails → Versiju vēsture — tas ir labākais pierādījums, vai teksts ielīmēts vienā reizē.','');
+    }
+  } else if(/gamma\.app$|tome\.app$|beautiful\.ai$|pitch\.com$|prezi\.com$/.test(h)){
+    addSig(r,/prezi/.test(h)?'info':'high', /prezi/.test(h)?'Prezi prezentācija':'AI prezentāciju rīka saite', /prezi/.test(h)?'Prezi saturu pārlūks nevar nolasīt — eksportē PDF.':'Šis serviss ģenerē prezentācijas ar AI no īsa apraksta.', esc(h));
+  } else {
+    addSig(r,'info','Ārēja saite','Saturu nolasīt pārlūks nevar (drošības ierobežojumi). Lejupielādē failu un ievelc to šeit.','');
+    r.open = u.href;
+  }
+  scanText(r); return r;
+}
+
+/* ---------------- Galvenā plūsma ---------------- */
+function verdict(r){
+  const score = r.signals.reduce((s,x)=>s+W[x.lvl],0);
+  const highs = r.signals.filter(s=>s.lvl==='high').length;
+  r.score = score;
+  r.level = r.isLink ? 'NAV' : (highs>=2 || score>=6) ? 'AUGSTA' : (highs>=1 || score>=3) ? 'VIDĒJA' : 'ZEMA';
+  r.signals.sort((a,b)=>W[b.lvl]-W[a.lvl]);
+}
+
+async function analyzeFile(file){
+  const r = newResult(file.name, file.size);
+  const buf = await file.arrayBuffer(); const u8 = new Uint8Array(buf);
+  r.sniff = sniff(u8, file.name);
+  r.lastModifiedFS = file.lastModified ? fmtDate(file.lastModified) : '';
+  try{
+    if(r.sniff.fam==='zip') await analyzeOOXML(r,u8);
+    else if(r.sniff.fam==='ole') await analyzeOLE(r,u8);
+    else if(r.sniff.fam==='pdf') await analyzePDF(r,u8);
+    else if(r.sniff.fam==='img') await analyzeImage(r,u8,file);
+    else if(r.sniff.fam==='text') await analyzeTextFile(r,u8);
+    else if(r.sniff.fam==='arch'){ r.kind=r.sniff.label; r.notes.push('Arhīvus atarhivē un ievelc atsevišķos failus.'); }
+    else { r.kind=r.sniff.label; r.notes.push('Šo formātu rīks neatpazīst.'); }
+    const ext=(file.name.split('.').pop()||'').toLowerCase();
+    const expect={pptx:'zip',docx:'zip',xlsx:'zip',ppt:'ole',doc:'ole',xls:'ole',pdf:'pdf',jpg:'img',jpeg:'img',png:'img',webp:'img',heic:'img'}[ext];
+    if(expect && expect!==r.sniff.fam) addSig(r,'low','Faila paplašinājums neatbilst saturam',`Nosaukumā .${ext}, bet saturs ir: ${r.sniff.label}. Fails pārdēvēts.`, '');
+  }catch(e){ console.error(e); r.notes.push('Kļūda analīzē: '+e.message); }
+  scanText(r);
+  r.hashes.md5 = md5(buf); r.hashes.sha1 = await sha('SHA-1',buf); r.hashes.sha256 = await sha('SHA-256',buf);
+  verdict(r);
+  return r;
+}
+
+async function handleFiles(list){
+  const files=[...list]; if(!files.length) return;
+  for(let i=0;i<files.length;i++){
+    $('#status').innerHTML = `<svg class="logo" viewBox="0 0 64 64"><use href="#ico-cheaker"/></svg> Pārbauda ${i+1}/${files.length}: ${esc(files[i].name)}…`;
+    const r = await analyzeFile(files[i]); r.idx = results.length; results.push(r);
+  }
+  $('#status').textContent = `Gatavs — ${results.length} ${results.length===1?'fails':'faili'}.`;
+  renderAll();
+}
+
+/* ---------------- Līdzības ---------------- */
+function shingles(t){ const w=(t.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]); const s=new Set(); for(let i=0;i+5<=w.length;i++) s.add(w.slice(i,i+5).join(' ')); return s; }
+function similarity(){
+  const items = results.filter(r=>!r.isLink); if(items.length<2) return '';
+  const sh = items.map(r=>shingles(r.text||''));
+  const rows=[];
+  for(let a=0;a<items.length;a++) for(let b=a+1;b<items.length;b++){
+    const A=sh[a],B=sh[b]; let inter=0; for(const x of A) if(B.has(x)) inter++;
+    const j = (A.size&&B.size) ? inter/Math.min(A.size,B.size) : 0;
+    const same=[]; const fa=items[a].facts||{}, fb=items[b].facts||{};
+    if(fa.creator && fa.creator===fb.creator && !/^(user|lietotājs|admin|microsoft office user|professional|)$/i.test(fa.creator.trim())) same.push('autors “'+esc(fa.creator)+'”');
+    if(fa.created && fa.created===fb.created && !/^2006-08-16/.test(fa.created)) same.push('izveides laiks '+esc(fa.created));
+    if(fa.theme && fa.theme===fb.theme && !/^office theme$|^office$|^motīvs “office”$/i.test(fa.theme)) same.push('dizaina tēma “'+esc(fa.theme)+'”');
+    if(items[a].hashes.sha256===items[b].hashes.sha256) same.push('<b class="flag">IDENTISKS FAILS</b>');
+    if(j>=0.08 || same.length) rows.push({a:items[a],b:items[b],j,same});
+  }
+  if(!rows.length) return '<p class="hint">Būtisku līdzību nav atrasts.</p>';
+  rows.sort((x,y)=>y.j-x.j);
+  return '<div class="tablewrap"><table><tr><th>Fails A</th><th>Fails B</th><th>Kopīgs teksts</th><th>Kopīgi metadati</th></tr>'+
+    rows.map(x=>`<tr><td>${esc(x.a.name)}</td><td>${esc(x.b.name)}</td><td>${x.j>=0.3?'<b class="flag">':''}${Math.round(x.j*100)}%${x.j>=0.3?'</b>':''}</td><td>${x.same.join('; ')||'—'}</td></tr>`).join('')+'</table></div>'+
+    '<p class="hint">“Kopīgs teksts” — cik daļa no īsākā teksta 5 vārdu virknēm sakrīt. Virs ~30% — liela kopīga daļa (kopīgs avots vai norakstīts).</p>';
+}
+
+/* ---------------- Attēlošana ---------------- */
+function renderAll(){
+  const has = results.length>0;
+  ['#btn-json','#btn-print','#btn-clear'].forEach(s=>$(s).disabled=!has);
+  $('#summary').hidden=!has;
+  $('#sumtable').innerHTML = '<tr><th>Fails</th><th>Tips</th><th>AI pazīmes</th><th>Galvenā pazīme</th><th>Autors</th><th>Lietotne</th><th>Izveidots</th><th>Rediģ. laiks</th></tr>' +
+    results.map(r=>{ const f=r.facts||{}; const top=r.signals.find(s=>s.lvl!=='info')||r.signals[0];
+      return `<tr data-i="${r.idx}" data-l="${r.level}"${filter!=='all'&&r.level!==filter?' hidden':''}><td>${esc(r.name.length>60?r.name.slice(0,57)+'…':r.name)}</td><td>${esc(r.kind)}</td><td><span class="badge ${r.level}">${r.level==='NAV'?'—':r.level}</span></td><td>${top?esc(top.t):'—'}</td><td>${esc(f.creator||'')}${f.lastBy&&f.lastBy!==f.creator?' → '+esc(f.lastBy):''}</td><td>${esc(f.app||'')}</td><td>${f.created?esc(fmtDate(f.created)):''}</td><td>${f.totalTime!=null&&f.totalTime!==undefined?esc(f.totalTime)+' min':''}</td></tr>`; }).join('');
+  const sim = similarity(); $('#similar').hidden = !sim; $('#simbody').innerHTML = sim;
+  $('#results').innerHTML = results.filter(r=>filter==='all'||r.level===filter).map(renderCard).join('');
+  $('#empty').hidden = has;
+}
+let filter='all';
+
+function renderCard(r){
+  const f=r.facts||{};
+  const counts = l => r.signals.filter(s=>s.lvl===l).length;
+  const sigHtml = r.signals.length ? r.signals.map(s=>`<div class="sig"><span class="lvl ${s.lvl}">${{high:'augsta',med:'vidēja',low:'zema',info:'info'}[s.lvl]}</span><span class="t">${s.t}</span><span class="d">${s.d}</span>${s.ev?`<span class="ev">${s.ev}</span>`:''}</div>`).join('') : '<p class="hint">Pazīmes nav atrastas. Tas nenozīmē, ka darbs noteikti ir paša — pārbaudi saturu sarunā.</p>';
+  let metaHtml=''; let lastSec='';
+  for(const [sec,k,v,flag] of r.meta){ if(sec!==lastSec){ metaHtml+=`<div class="sec">${esc(sec)}</div><div class="sec" style="display:none"></div>`; lastSec=sec; } metaHtml+=`<div>${esc(k)}</div><div class="${flag==='flag'?'flag':''}">${esc(v)}</div>`; }
+  metaHtml = metaHtml.replace(/<div class="sec" style="display:none"><\/div>/g,'');
+  const units = r.units.filter(u=>(u.text||'').trim()||u.notes);
+  const unitHtml = units.map(u=>`<div class="unit"><h4>${esc(u.label)}</h4><pre>${esc(u.text||'')}</pre>${u.alts&&u.alts.length?`<div class="hint">Attēlu apraksti: ${esc(u.alts.join(' | '))}</div>`:''}${u.notes?`<div class="notes"><b>Runātāja piezīmes:</b> ${esc(u.notes)}</div>`:''}</div>`).join('');
+  const linkHtml = r.links.length ? '<div class="tablewrap"><table><tr><th>Kur</th><th>Saite</th></tr>'+r.links.map(l=>`<tr><td>${esc(l.where)}</td><td class="mono"><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.url)}</a></td></tr>`).join('')+'</table></div>' : '';
+  const mediaHtml = r.media.length ? '<div class="media">'+r.media.map(m=>`<figure>${m.url?`<img src="${m.url}" alt="">`:''}<figcaption>${esc(m.name)} · ${fmtSize(m.size)}${m.info&&m.info.ai.length?' · <b class="flag">AI pazīmes</b>':''}${m.info&&Object.keys(m.info.fields).length?`<br><span title="${esc(Object.entries(m.info.fields).map(([k,v])=>k+': '+v).join('\n'))}">metadati: ${Object.keys(m.info.fields).length} lauki (uzvirzi)</span>`:''}</figcaption></figure>`).join('')+'</div>' : '';
+  const tech = `<div class="kv"><div>Faila izmērs</div><div>${fmtSize(r.size)} (${r.size} B)</div><div>Noteiktais formāts</div><div>${esc(r.sniff?r.sniff.label:'')}</div><div>Pirmie baiti</div><div class="mono">${esc(r.sniff?r.sniff.hex:'')}</div><div>Faila datums (diskā)</div><div>${esc(r.lastModifiedFS||'')}</div><div>MD5</div><div class="mono">${r.hashes.md5||''}</div><div>SHA-1</div><div class="mono">${r.hashes.sha1||''}</div><div>SHA-256</div><div class="mono">${r.hashes.sha256||''}</div></div>`;
+  const extraLinks = (r.open?`<a href="${esc(r.open)}" target="_blank" rel="noopener noreferrer">Atvērt saiti ↗</a> `:'') + (r.download?`<a href="${esc(r.download)}" target="_blank" rel="noopener noreferrer">Lejupielādēt oriģinālu ↗</a> · <a href="${esc(r.pdf)}" target="_blank" rel="noopener noreferrer">Lejupielādēt PDF ↗</a>`:'');
+  return `<article class="card ${r.level}" id="card${r.idx}">
+    <div class="card-hd"><div><h3>${esc(r.name)}</h3><div class="kind">${esc(r.kind)}${r.size?' · '+fmtSize(r.size):''}</div></div>
+      <div class="verdict"><span class="badge ${r.level}">${r.isLink?'SAITE':'AI pazīmes: '+r.level}</span><div class="score">punkti ${r.score} · augstas ${counts('high')} · vidējas ${counts('med')} · zemas ${counts('low')}</div></div></div>
+    <div class="keyfacts">${f.creator?`<span><b>Autors:</b> ${esc(f.creator)}</span>`:''}${f.lastBy?`<span><b>Saglabāja:</b> ${esc(f.lastBy)}</span>`:''}${f.app?`<span><b>Lietotne:</b> ${esc(f.app)}</span>`:''}${f.created?`<span><b>Izveidots:</b> ${esc(fmtDate(f.created))}</span>`:''}${f.modified?`<span><b>Mainīts:</b> ${esc(fmtDate(f.modified))}</span>`:''}${f.totalTime!=null?`<span><b>Rediģēts:</b> ${esc(f.totalTime)} min</span>`:''}${extraLinks?`<span>${extraLinks}</span>`:''}</div>
+    ${r.notes.map(n=>`<p class="hint">⚠ ${esc(n)}</p>`).join('')}
+    <details open><summary>AI un kopēšanas pazīmes <span class="cnt">(${r.signals.length})</span></summary>${sigHtml}</details>
+    ${metaHtml?`<details><summary>Metadati <span class="cnt">(${r.meta.length})</span></summary><div class="kv">${metaHtml}</div></details>`:''}
+    ${unitHtml?`<details><summary>Saturs — teksts <span class="cnt">(${units.length})</span></summary>${unitHtml}</details>`:''}
+    ${linkHtml?`<details><summary>Saites <span class="cnt">(${r.links.length})</span></summary>${linkHtml}</details>`:''}
+    ${mediaHtml?`<details><summary>Attēli un mediji <span class="cnt">(${r.media.length})</span></summary>${mediaHtml}</details>`:''}
+    ${r.thumb?`<details><summary>Priekšskatījums</summary><img class="thumb" src="${r.thumb}" alt=""></details>`:''}
+    ${r.isLink?'':`<details><summary>Tehniskā informācija (kontrolsummas)</summary>${tech}</details>`}
+  </article>`;
+}
+
+/* ---------------- Notikumi ---------------- */
+const drop=$('#drop'), input=$('#file');
+drop.addEventListener('dragover',e=>{e.preventDefault(); drop.classList.add('over');});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault(); drop.classList.remove('over'); handleFiles(e.dataTransfer.files);});
+drop.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); input.click(); } });
+input.addEventListener('change',()=>{ handleFiles(input.files); input.value=''; });
+document.addEventListener('paste',e=>{ if(e.target.tagName==='INPUT') return; const fs=e.clipboardData&&e.clipboardData.files; if(fs&&fs.length) handleFiles(fs); });
+$('#linkform').addEventListener('submit',e=>{ e.preventDefault(); const v=$('#link').value.trim(); if(!v) return; const r=analyzeLink(v); verdict(r); r.idx=results.length; results.push(r); $('#link').value=''; renderAll(); const c=document.getElementById('card'+r.idx); if(c) c.scrollIntoView({behavior:'smooth'}); });
+$('#btn-clear').addEventListener('click',()=>{ results.length=0; renderAll(); $('#status').textContent=''; });
+$('#btn-print').addEventListener('click',()=>{ document.querySelectorAll('#results details').forEach(d=>d.open=true); window.print(); });
+$('#btn-json').addEventListener('click',()=>{
+  const data = results.map(r=>({name:r.name,size:r.size,kind:r.kind,level:r.level,score:r.score,facts:r.facts,signals:r.signals.map(s=>({level:s.lvl,title:s.t,detail:s.d.replace(/<[^>]+>/g,''),evidence:s.ev.replace(/<[^>]+>/g,'')})),metadata:r.meta.map(([s,k,v])=>({section:s,key:k,value:v})),links:r.links,zip:r.zip,hashes:r.hashes,content:r.units.map(u=>({label:u.label,text:u.text,notes:u.notes||''})),notes:r.notes}));
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify({tool:'Failu pārbaude',generated:new Date().toISOString(),files:data},null,2)],{type:'application/json'})); a.download='failu-parbaude-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
+});
+
+/* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
+const VERSION = '1.0.0 · 2026-12-12';
+const splashStart = performance.now();
+window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
+$('#theme').addEventListener('click', () => {
+  const t = document.documentElement.getAttribute('data-theme')==='dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t); try{ localStorage.setItem('cheaker-theme', t); }catch(e){}
+});
+const TABS = ['parbaude','instrukcija','par','privatums'];
+function showTab(id, push){
+  if(!TABS.includes(id)) id='parbaude';
+  TABS.forEach(t=>{ $('#tab-'+t).hidden = t!==id; });
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected', b.dataset.tab===id));
+  if(push) history.replaceState(null,'','#'+id);
+  window.scrollTo({top:0});
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab]'); if(t){ e.preventDefault(); showTab(t.dataset.tab, true); return; }
+  const row = e.target.closest('#sumtable tr[data-i]'); if(row){ const c=document.getElementById('card'+row.dataset.i); if(c) c.scrollIntoView({behavior:'smooth'}); return; }
+  const fb = e.target.closest('.filters button'); if(fb){ filter=fb.dataset.f; document.querySelectorAll('.filters button').forEach(b=>b.classList.toggle('on',b===fb)); renderAll(); }
+});
+window.addEventListener('hashchange', ()=>{ const h=location.hash.slice(1); if(TABS.includes(h)) showTab(h,false); });
+showTab(location.hash.slice(1), false);
+$('#ver').textContent = VERSION;
+
+// Pazīmju skaidrojumu tabula instrukcijā
+(function(){
+  const meta = [
+    ['high','Autors/lietotne “OpenAI”, “ChatGPT”, AI rīka nosaukums','Fails izveidots AI rīkā.'],
+    ['high','python-pptx / python-docx sagatave (autors “Steve Canny”, datums 2013-01-27 09:14:16 vai 2013-12-23)','Fails ģenerēts ar Python kodu — tā .pptx/.docx taisa ChatGPT. Paliek arī pēc saglabāšanas PowerPoint.'],
+    ['high','Programmēšanas bibliotēka metadatos (PptxGenJS, openpyxl, Aspose…)','Dokumentu uzrakstīja programma, nevis cilvēks Office programmā.'],
+    ['high','AI ģenerēta attēla metadati / PNG uzvedne','Attēls radīts ar AI (Midjourney, DALL·E, Stable Diffusion, Firefly…).'],
+    ['med','Unix ZIP + “Microsoft Office”; nav saglabāts Office (0 min, 0 vārdi, viens laiks)','Fails ģenerēts serverī vai eksportēts, nevis taisīts PowerPoint/Word.'],
+    ['med','PDF ģenerēts ar programmu (ReportLab, WeasyPrint, headless Chrome…)','Bieži tā PDF taisa AI rīki.'],
+    ['med','C2PA satura izcelsmes manifests attēlā','Pievieno AI ģeneratori un dažas kameras — pārbaudi contentcredentials.org/verify.'],
+    ['med','Nav Word rsid / settings.xml','Dokuments nav saglabāts Word programmā.'],
+    ['low','Garš teksts, 1–2 Word sesijas · Rediģēšanas laiks 0','Teksts ielīmēts vienā reizē.'],
+    ['info','Eksportēts no Canva / Chrome PDF / Microsoft Print to PDF','Neitrāls fakts par izcelsmi — metadati ierobežoti, pārbaudi saturu.'],
+    ['info','Izveidoja un saglabāja dažādi lietotāji','Fails saņemts no cita cilvēka vai datora — pajautā.'],
+  ];
+  const rows = meta.concat(TEXT_SIGNALS.map(s=>[s.lvl,s.t,s.d]));
+  const L={high:'augsta',med:'vidēja',low:'zema',info:'info'};
+  $('#sigtable').innerHTML = '<tr><th>Līmenis</th><th>Pazīme</th><th>Ko tā nozīmē</th></tr>' + rows.map(r=>`<tr><td><span class="lvl ${r[0]}">${L[r[0]]}</span></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('');
+})();
+
+// testiem
+window.__fp = { analyzeFile, analyzeLink, results };

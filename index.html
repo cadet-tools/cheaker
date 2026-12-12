@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHEAKER — failu un satura pārbaude</title>
+<meta name="description" content="CHEAKER — instruktoru rīks prezentāciju, dokumentu, PDF un attēlu pārbaudei: metadati, saturs, saites un AI pazīmes. Darbojas pārlūkā, faili netiek augšupielādēti.">
+<meta name="author" content="CADET.LV">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script>
+  // tēma pirms lapas zīmēšanas (bez mirgošanas)
+  (function(){ var t=null; try{ t=localStorage.getItem('cheaker-theme'); }catch(e){}
+    if(!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t); })();
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Ielādes ekrāns -->
+<div id="splash" aria-hidden="true">
+  <div class="splash-inner">
+    <svg class="logo logo-xl" viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-cheaker"/></svg>
+    <div class="splash-name">CHEAKER</div>
+    <div class="splash-sub">failu un satura pārbaude</div>
+    <div class="splash-bar"><span></span></div>
+    <div class="splash-by">CADET.LV</div>
+  </div>
+</div>
+
+<!-- Ikonas definīcija: dokuments + lupa, kas meklē -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="ico-cheaker" viewBox="0 0 64 64">
+      <g class="ico-doc">
+        <path d="M14 6h24l12 12v38a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4z" fill="var(--ico-paper)" stroke="var(--ico-ink)" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M38 6v10a2 2 0 0 0 2 2h10" fill="none" stroke="var(--ico-ink)" stroke-width="3" stroke-linejoin="round"/>
+        <g stroke="var(--ico-line)" stroke-width="3" stroke-linecap="round">
+          <line class="ln l1" x1="17" y1="26" x2="40" y2="26"/>
+          <line class="ln l2" x1="17" y1="33" x2="43" y2="33"/>
+          <line class="ln l3" x1="17" y1="40" x2="36" y2="40"/>
+          <line class="ln l4" x1="17" y1="47" x2="41" y2="47"/>
+        </g>
+      </g>
+      <g class="ico-lens">
+        <circle cx="0" cy="0" r="9" fill="var(--ico-glass)" stroke="var(--ico-accent)" stroke-width="3.5"/>
+        <path d="M-4.5 -3.5 A5.5 5.5 0 0 1 1 -6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85"/>
+        <line x1="6.5" y1="6.5" x2="15" y2="15" stroke="var(--ico-accent)" stroke-width="5" stroke-linecap="round"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="#parbaude" data-tab="parbaude">
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-cheaker"/></svg>
+      <span><b>CHEAKER</b><small>failu un satura pārbaude</small></span>
+    </a>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="parbaude" aria-selected="true">Pārbaude</button>
+      <button role="tab" data-tab="instrukcija">Instrukcija</button>
+      <button role="tab" data-tab="par">Par rīku</button>
+      <button role="tab" data-tab="privatums">Privātums</button>
+    </nav>
+    <button id="theme" class="icon-btn" title="Mainīt tēmu (gaiša/tumša)" aria-label="Mainīt tēmu">
+      <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><g stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></svg>
+      <svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap">
+
+<!-- ============ PĀRBAUDE ============ -->
+<section id="tab-parbaude" class="tab-panel">
+  <div class="hero">
+    <h1>Pārbaudi failu dažās sekundēs</h1>
+    <p>Metadati, saturs, saites, attēli un AI/kopēšanas pazīmes vienuviet. <b>Faili netiek augšupielādēti</b> — viss notiek tavā pārlūkā.</p>
+  </div>
+
+  <label id="drop" class="drop" tabindex="0">
+    <input id="file" type="file" multiple hidden>
+    <svg class="logo logo-drop" viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-cheaker"/></svg>
+    <span class="drop-big">Ievelc failus šeit vai <u>izvēlies no datora</u></span>
+    <span class="drop-small">Vari ievilkt vairākus uzreiz · arī ielīmēt ar Ctrl+V</span>
+    <span class="chips"><i>PPTX</i><i>PPT</i><i>DOCX</i><i>DOC</i><i>XLSX</i><i>XLS</i><i>PDF</i><i>JPG</i><i>PNG</i><i>HEIC</i><i>WEBP</i><i>TXT</i><i>MD</i><i>CSV</i><i>HTML</i><i>RTF</i></span>
+  </label>
+
+  <form id="linkform" class="linkform">
+    <input id="link" type="url" inputmode="url" placeholder="…vai ielīmē saiti: Canva, Google Slides / Docs, cita">
+    <button type="submit" class="primary">Pārbaudīt saiti</button>
+  </form>
+
+  <div class="actions">
+    <button id="btn-json" disabled>⬇ Eksportēt JSON</button>
+    <button id="btn-print" disabled>🖨 Drukāt / PDF atskaite</button>
+    <button id="btn-clear" disabled>✕ Notīrīt</button>
+    <span id="status" class="status" aria-live="polite"></span>
+  </div>
+
+  <section id="summary" hidden>
+    <div class="sec-hd"><h2>Kopsavilkums</h2>
+      <div class="filters" role="group" aria-label="Filtrs">
+        <button data-f="all" class="on">Visi</button><button data-f="AUGSTA">Augsta</button><button data-f="VIDĒJA">Vidēja</button><button data-f="ZEMA">Zema</button>
+      </div></div>
+    <div class="tablewrap"><table id="sumtable"></table></div>
+  </section>
+
+  <section id="similar" hidden>
+    <h2>Līdzības starp failiem</h2>
+    <p class="hint">Vienādi metadati vai liela teksta pārklāšanās var nozīmēt kopīgu avotu, kopīgu sagatavi vai norakstīšanu.</p>
+    <div id="simbody"></div>
+  </section>
+
+  <section id="results"></section>
+
+  <div id="empty" class="empty">
+    <div class="steps3">
+      <div><b>1</b><span>Ievelc failu vai ielīmē saiti</span></div>
+      <div><b>2</b><span>Apskati pazīmes un metadatus</span></div>
+      <div><b>3</b><span>Pārrunā ar autoru: “Ko nozīmē šis teikums?”</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ INSTRUKCIJA ============ -->
+<section id="tab-instrukcija" class="tab-panel" hidden>
+  <article class="doc">
+    <h1>Instrukcija</h1>
+
+    <h2>Kā lietot</h2>
+    <ol class="steps">
+      <li><b>Ievelc failus</b> pārbaudes laukā (vai spied un izvēlies). Var vairākus uzreiz — tad rīks arī salīdzinās tos savā starpā.</li>
+      <li><b>Kopsavilkuma tabulā</b> redzi katra faila AI pazīmju līmeni, autoru, programmu, izveides laiku un rediģēšanas laiku. Uzspied uz faila nosaukuma, lai atvērtu detaļas.</li>
+      <li><b>Faila kartītē</b> sadaļa “AI un kopēšanas pazīmes” ir atvērta pirmā. Katrai pazīmei ir skaidrojums un <i>pierādījums</i> — teksta fragments ar izcēlumu un vieta (slaids/lappuse).</li>
+      <li><b>Saturs — teksts</b> rāda visu tekstu pa slaidiem/lappusēm, arī <i>runātāja piezīmes</i> un attēlu aprakstus, kas uz ekrāna nav redzami.</li>
+      <li><b>Saites</b> rāda arī <i>slēptās</i> saites, kas piesaistītas tekstam vai attēlam (tajās bieži paliek <code>utm_source=chatgpt.com</code>).</li>
+      <li><b>Eksportē</b> rezultātu JSON (arhīvam) vai drukā / saglabā PDF atskaiti.</li>
+    </ol>
+
+    <h2>Kā lasīt līmeņus</h2>
+    <div class="legend">
+      <div><span class="badge AUGSTA">AUGSTA</span><p>Vismaz 2 tiešas AI/rīka pēdas vai daudz netiešu. Ieteicama saruna ar autoru.</p></div>
+      <div><span class="badge VIDĒJA">VIDĒJA</span><p>Viena tieša pēda vai vairākas netiešas. Pārbaudi ar jautājumiem par saturu.</p></div>
+      <div><span class="badge ZEMA">ZEMA</span><p>Būtisku pazīmju nav. Tas <u>nenozīmē</u>, ka darbs noteikti ir paša.</p></div>
+    </div>
+    <p class="callout"><b>Svarīgi:</b> pazīmes nav pierādījums. AI tekstu var pārrakstīt, metadatus — notīrīt. Rīks palīdz atrast, <i>ko pajautāt</i>. Lēmumu pieņem cilvēks pēc sarunas.</p>
+
+    <h2>Ko nozīmē pazīmes</h2>
+    <div class="tablewrap"><table id="sigtable"></table></div>
+
+    <h2>Svarīgākie metadati</h2>
+    <dl class="dl">
+      <dt>Autors / Pēdējais saglabāja</dt><dd>Datora vai konta lietotājvārds. Ja tas nav skolēna vārds (piem., cita cilvēka vārds, “User”, “Lenovo”), pajautā, kā fails tapa.</dd>
+      <dt>Rediģēšanas laiks (TotalTime)</dt><dd>Minūtes, cik fails bijis atvērts PowerPoint/Word. 10 slaidu darbs ar 3 minūtēm = saturs ielīmēts gatavs. Canva un ģenerētiem failiem vienmēr 0.</dd>
+      <dt>Izveidots → mainīts</dt><dd>Īss intervāls lielam darbam liecina par ātru sagatavošanu. Īpaši datumi atklāj sagatavi: <code>2006-08-16</code> = Canva, <code>2013-01-27 09:14:16</code> = python-pptx (ChatGPT ģenerēts .pptx).</dd>
+      <dt>ZIP struktūra</dt><dd>.pptx/.docx ir ZIP arhīvs. Office saglabā ar datumu 1980-01-01 un Windows/DOS pazīmi. Unix pazīme kopā ar “Microsoft Office” = fails ģenerēts serverī.</dd>
+      <dt>Word rsid</dt><dd>Word katrā saglabāšanas sesijā pievieno identifikatoru. Garš teksts ar 1–2 sesijām = ielīmēts vienā reizē.</dd>
+      <dt>PDF Creator / Producer</dt><dd>Programma, kas PDF izveidoja (Canva, Word, Chrome, ReportLab…). Canva PDF autors = Canva konta vārds.</dd>
+      <dt>Attēli: EXIF / C2PA</dt><dd>Fotogrāfijām ir kamera, datums, dažreiz GPS. AI attēliem bieži ir C2PA (Content Credentials) vai ģeneratora nosaukums. Ekrānuzņēmumiem un sociālo tīklu attēliem metadatu nav.</dd>
+    </dl>
+
+    <h2>Canva un Google saites</h2>
+    <ul>
+      <li><b>Canva</b> neļauj nolasīt saturu automātiski. Atver saiti → <i>Kopīgot → Lejupielādēt → PDF</i> (vai PPTX) → ievelc failu CHEAKER. Saites pārbaude parāda dizaina ID un piekļuves režīmu.</li>
+      <li><b>Google Slides/Docs</b> — CHEAKER piedāvās lejupielādes saiti (.pptx/.docx/PDF), ja dokuments ir kopīgots. Labākais pierādījums ir Google <i>Fails → Versiju vēsture</i>: tur redzams, vai teksts rakstīts pakāpeniski vai ielīmēts vienā reizē.</li>
+    </ul>
+
+    <h2>Jautājumi sarunai ar autoru</h2>
+    <ul>
+      <li>“Ko nozīmē šis teikums tavā slaidā?” — izvēlies sarežģītāko formulējumu.</li>
+      <li>“Kas ir šī saite? Kāpēc tajā ir <i>chatgpt.com</i>?”</li>
+      <li>“Nosauc vienu faktu, kas NAV slaidā.”</li>
+      <li>“Kā tu meklēji informāciju? Kurā programmā taisīji prezentāciju?”</li>
+      <li>Āķa jautājums: apgalvo kaut ko nepareizu par tēmu — kas zina, iebildīs.</li>
+    </ul>
+  </article>
+</section>
+
+<!-- ============ PAR RĪKU ============ -->
+<section id="tab-par" class="tab-panel" hidden>
+  <article class="doc">
+    <h1>Par CHEAKER</h1>
+    <p>CHEAKER ir bezmaksas instruktoru un skolotāju rīks iesniegto darbu pārbaudei. Tas vienuviet parāda informāciju, ko parasti nākas meklēt vairākos tiešsaistes rīkos — un arī to, ko tie nerāda: slēptās saites, runātāja piezīmes, ZIP struktūru, sagataves pirkstu nospiedumus un AI teksta pēdas.</p>
+
+    <h2>Ko rīks pārbauda</h2>
+    <div class="tablewrap"><table>
+      <tr><th>Formāts</th><th>Ko nolasa</th></tr>
+      <tr><td>PPTX, DOCX, XLSX</td><td>Visi metadati (core, app, custom), ZIP struktūra, teksts pa slaidiem, runātāja piezīmes, slēptie slaidi, attēlu apraksti, slēptās saites, labojumu autori, Word rsid, iegultie attēli ar to metadatiem, sīktēls</td></tr>
+      <tr><td>PPT, DOC, XLS (97–2003)</td><td>OLE metadati (autors, saglabāja, laiki, rediģēšanas laiks, lietotne), teksts (aptuveni; Excel — precīzi)</td></tr>
+      <tr><td>PDF</td><td>Info un XMP metadati, saglabāšanas reizes, teksts pa lappusēm, saites, pirmās lappuses priekšskatījums</td></tr>
+      <tr><td>JPG, PNG, HEIC, WEBP, TIFF, GIF</td><td>EXIF, XMP, IPTC, GPS, PNG teksta bloki (AI uzvednes), C2PA manifests</td></tr>
+      <tr><td>TXT, MD, CSV, HTML, RTF, JSON</td><td>Teksts, kodējums, saites, HTML meta/ģenerators</td></tr>
+      <tr><td>Saites</td><td>Canva (ID, režīms, avots), Google Slides/Docs (lejupielādes saites), AI prezentāciju servisi</td></tr>
+    </table></div>
+
+    <h2>Kā tas darbojas</h2>
+    <p>Lapa ir statiska (HTML + JavaScript). Fails tiek nolasīts tavā pārlūkā ar bibliotēkām, kas ir iekļautas pašā rīkā — nekas netiek lejupielādēts no citiem serveriem un nekas netiek nosūtīts. Rīku var lietot arī bezsaistē.</p>
+
+    <h2>Ierobežojumi</h2>
+    <ul>
+      <li>AI noteikšana balstās uz <b>pēdām</b> (metadati, formatējums, saites, frāzes), nevis uz teksta “stila” minēšanu. Pārrakstītu AI tekstu bez pēdām rīks neatklās.</li>
+      <li>Canva un citu mākoņservisu saites pārlūks nevar nolasīt — fails jālejupielādē.</li>
+      <li>Vecajos .ppt/.doc teksts izgūts aptuveni. Skenētos PDF teksta nav.</li>
+      <li>Metadatus var viltot vai notīrīt. Neliels pazīmju skaits nenozīmē, ka darbs ir oriģināls.</li>
+    </ul>
+
+    <h2>Izstrādātājs</h2>
+    <p><b>CADET.LV</b> — rīki instruktoriem un jauniešu apmācībai. <a href="https://cadet.lv" target="_blank" rel="noopener">cadet.lv</a> · <a href="https://github.com/cadet-tools/cheaker" target="_blank" rel="noopener">GitHub: cadet-tools/cheaker</a></p>
+
+    <h2>Izmantotās atvērtā koda bibliotēkas</h2>
+    <ul class="small">
+      <li>JSZip 3.10 — MIT / GPLv3</li>
+      <li>pdf.js 6.5 (Mozilla) — Apache 2.0</li>
+      <li>exifr 7.1 — MIT</li>
+      <li>SheetJS (xlsx, CFB) 0.18 — Apache 2.0</li>
+    </ul>
+    <p class="small muted">Versija <span id="ver"></span></p>
+  </article>
+</section>
+
+<!-- ============ PRIVĀTUMS ============ -->
+<section id="tab-privatums" class="tab-panel" hidden>
+  <article class="doc">
+    <h1>Privātuma politika</h1>
+    <p class="muted">Spēkā no 2026. gada 12. decembra · Pārzinis rīka izstrādes jautājumos: CADET.LV</p>
+
+    <h2>Īsumā</h2>
+    <div class="privacy-grid">
+      <div><b>Nekas netiek augšupielādēts</b><span>Faili tiek apstrādāti tikai tavā pārlūkā, ierīces atmiņā.</span></div>
+      <div><b>Nekas netiek saglabāts</b><span>Aizverot vai atsvaidzinot lapu, rezultāti pazūd.</span></div>
+      <div><b>Nav sīkdatņu un izsekošanas</b><span>Nav analītikas, reklāmu, kontu vai ārējo skriptu.</span></div>
+    </div>
+
+    <h2>Kādi dati tiek apstrādāti</h2>
+    <p>Faili, ko tu ievelc, un saites, ko ielīmē. Tie tiek nolasīti ar JavaScript tavā ierīcē. CHEAKER nesūta failu saturu, metadatus vai rezultātus nevienam serverim — ne CADET.LV, ne trešajām pusēm.</p>
+
+    <h2>Kas tiek saglabāts tavā ierīcē</h2>
+    <p>Tikai izvēlētā tēma (gaiša/tumša) pārlūka lokālajā krātuvē (<code>localStorage</code>, atslēga <code>cheaker-theme</code>). To vari izdzēst pārlūka iestatījumos.</p>
+
+    <h2>Mitināšana</h2>
+    <p>Rīks tiek mitināts GitHub Pages. Atverot lapu, GitHub kā mitinātājs var reģistrēt tehniskos piekļuves datus (piem., IP adresi) saskaņā ar <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub privātuma paziņojumu</a>. Šie dati neietver tavus failus.</p>
+
+    <h2>Ārējās saites</h2>
+    <p>Ja tu uzspied uz saites pārbaudes rezultātos (piem., “Atvērt saiti” vai Google lejupielāde), tā tiek atvērta jaunā cilnē, un uz šo vietni attiecas tās privātuma noteikumi. CHEAKER pats saites neatver.</p>
+
+    <h2>Lietotāja atbildība</h2>
+    <ul>
+      <li>Skolēnu darbi un to metadati var saturēt personas datus (vārdi, lietotājvārdi, GPS koordinātes attēlos). Apstrādā tos saskaņā ar savas izglītības iestādes noteikumiem un VDAR.</li>
+      <li>Eksportētās atskaites (JSON/PDF) glabā drošā vietā un neizplati trešajām personām.</li>
+      <li>Rezultāti ir palīglīdzeklis, nevis pierādījums. Nepieņem lēmumus par skolēnu, balstoties tikai uz rīka rezultātu.</li>
+    </ul>
+
+    <h2>Kontakti</h2>
+    <p>Jautājumi un ieteikumi: <a href="https://cadet.lv" target="_blank" rel="noopener">cadet.lv</a> vai <a href="https://github.com/cadet-tools/cheaker/issues" target="_blank" rel="noopener">GitHub Issues</a>.</p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-row">
+    <span><svg class="logo logo-sm" viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-cheaker"/></svg> CHEAKER · izstrādātājs <a href="https://cadet.lv" target="_blank" rel="noopener"><b>CADET.LV</b></a></span>
+    <span class="muted">Faili netiek augšupielādēti · <a href="#privatums" data-tab="privatums">Privātums</a> · <a href="#par" data-tab="par">Par rīku</a></span>
+  </div>
+</footer>
+
+<script src="lib/jszip.min.js"></script>
+<script src="lib/exifr.full.umd.js"></script>
+<script src="lib/xlsx.full.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
