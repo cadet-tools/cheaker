@@ -97,6 +97,7 @@
     <button id="btn-json" disabled>⬇ Eksportēt JSON</button>
     <button id="btn-print" disabled>🖨 Drukāt / PDF atskaite</button>
     <button id="btn-clear" disabled>✕ Notīrīt</button>
+    <label class="switch" title="Rezultāti un ziņas tiks saglabāti tikai šajā pārlūkā (IndexedDB), lai tos varētu apskatīt vēlāk"><input type="checkbox" id="persist"><span class="track"></span> Saglabāt pārlūkā</label>
     <label class="sign">Paraksts ziņām: <input id="sign" type="text" placeholder="Tavs vārds, uzvārds" autocomplete="name"></label>
     <span id="status" class="status" aria-live="polite"></span>
   </div>
@@ -138,6 +139,7 @@
       <li><b>Faila kartītē</b> sadaļa “AI un kopēšanas pazīmes” ir atvērta pirmā. Katrai pazīmei ir skaidrojums un <i>pierādījums</i> — teksta fragments ar izcēlumu un vieta (slaids/lappuse).</li>
       <li><b>Saturs — teksts</b> rāda visu tekstu pa slaidiem/lappusēm, arī <i>runātāja piezīmes</i> un attēlu aprakstus, kas uz ekrāna nav redzami.</li>
       <li><b>Saites</b> rāda arī <i>slēptās</i> saites, kas piesaistītas tekstam vai attēlam (tajās bieži paliek <code>utm_source=chatgpt.com</code>).</li>
+      <li><b>Saglabāt pārlūkā</b> — ieslēdz slēdzi, ja rezultātus vajag apskatīt vēlāk. Tie paliek tikai šajā pārlūkā un parādās atkal pēc lapas atvēršanas. Izslēdzot slēdzi, saglabātie dati tiek izdzēsti.</li>
       <li><b>Ziņa izglītojamajam</b> — katra faila kartītē ir sagatavots skaidrojums vienkāršā valodā ar atrastajām pazīmēm un vietām darbā. Teksts ir <i>rediģējams</i>: izlabo, ko vajag, un spied “Kopēt ziņu”. “Atjaunot sākotnējo” atgriež automātisko tekstu. Parakstu ievadi vienreiz laukā “Paraksts ziņām”.</li>
       <li><b>Eksportē</b> rezultātu JSON (arhīvam) vai drukā / saglabā PDF atskaiti.</li>
     </ol>
@@ -232,7 +234,7 @@
     <h2>Īsumā</h2>
     <div class="privacy-grid">
       <div><b>Nekas netiek augšupielādēts</b><span>Faili tiek apstrādāti tikai tavā pārlūkā, ierīces atmiņā.</span></div>
-      <div><b>Nekas netiek saglabāts</b><span>Aizverot vai atsvaidzinot lapu, rezultāti pazūd.</span></div>
+      <div><b>Saglabāšana — tikai pēc izvēles</b><span>Pēc noklusējuma, aizverot lapu, rezultāti pazūd. Ja ieslēdz “Saglabāt pārlūkā”, tie paliek tikai tavā pārlūkā.</span></div>
       <div><b>Nav sīkdatņu un izsekošanas</b><span>Nav analītikas, reklāmu, kontu vai ārējo skriptu.</span></div>
     </div>
 
@@ -240,7 +242,11 @@
     <p>Faili, ko tu ievelc, un saites, ko ielīmē. Tie tiek nolasīti ar JavaScript tavā ierīcē. CHEAKER nesūta failu saturu, metadatus vai rezultātus nevienam serverim — ne CADET.LV, ne trešajām pusēm.</p>
 
     <h2>Kas tiek saglabāts tavā ierīcē</h2>
-    <p>Tikai izvēlētā tēma (gaiša/tumša) un — ja to ievadi — paraksts ziņām, pārlūka lokālajā krātuvē (<code>localStorage</code>, atslēgas <code>cheaker-theme</code> un <code>cheaker-sign</code>). Tie neatstāj tavu ierīci, un tos vari izdzēst pārlūka iestatījumos. Ziņas teksti netiek saglabāti.</p>
+    <p>Tikai izvēlētā tēma (gaiša/tumša) un — ja to ievadi — paraksts ziņām, pārlūka lokālajā krātuvē (<code>localStorage</code>, atslēgas <code>cheaker-theme</code> un <code>cheaker-sign</code>). Tie neatstāj tavu ierīci, un tos vari izdzēst pārlūka iestatījumos. Ziņas teksti netiek saglabāti, ja vien neieslēdz saglabāšanu (skat. zemāk).</p>
+
+    <h2>Rezultātu saglabāšana pārlūkā (pēc izvēles)</h2>
+    <p>Ja ieslēdz slēdzi <b>“Saglabāt pārlūkā”</b>, pārbaudes rezultāti (metadati, izgūtais teksts, pazīmes, samazināti attēlu sīktēli un rediģētās ziņas) tiek saglabāti tavā pārlūkā (<code>IndexedDB</code>, datubāze <code>cheaker</code>), lai tos varētu apskatīt vēlāk. Paši faili netiek saglabāti. Dati neatstāj ierīci un nav pieejami citiem datoriem vai pārlūkiem.</p>
+    <ul><li>Dzēst vienu rezultātu — poga 🗑 pie faila.</li><li>Dzēst visus — “Notīrīt” vai izslēdzot slēdzi.</li><li>Nelieto saglabāšanu koplietošanas datoros.</li></ul>
 
     <h2>Mitināšana</h2>
     <p>Rīks tiek mitināts GitHub Pages. Atverot lapu, GitHub kā mitinātājs var reģistrēt tehniskos piekļuves datus (piem., IP adresi) saskaņā ar <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub privātuma paziņojumu</a>. Šie dati neietver tavus failus.</p>

@@ -121,7 +121,7 @@ const OSNAME = {0:'MS-DOS/Windows',3:'Unix (Linux/macOS)',10:'Windows NTFS',19:'
 
 /* ---------------- Rezultāta objekts ---------------- */
 function newResult(name, size){
-  return { name, size, kind:'', sniff:null, hashes:{}, meta:[], units:[], links:[], media:[], signals:[], zip:null, thumb:null, notes:[], text:'' };
+  return { id: Date.now().toString(36)+Math.random().toString(36).slice(2,8), addedAt: new Date().toISOString(), name, size, kind:'', sniff:null, hashes:{}, meta:[], units:[], links:[], media:[], signals:[], zip:null, thumb:null, notes:[], text:'' };
 }
 const addMeta = (r, sec, k, v, flag) => { if(v!==null && v!==undefined && v!=='') r.meta.push([sec,k,v,flag||'']); };
 const addSig = (r, lvl, t, d, ev) => { if(!r.signals.some(s=>s.t===t && s.ev===ev)) r.signals.push({lvl,t,d,ev:ev||''}); };
@@ -160,6 +160,11 @@ function pngChunks(u8){
       out.push({type, text:s.slice(0,600)}); }
     if(type==='IEND') break; p+=12+len; }
   return out;
+}
+async function thumbDataURL(blob, max){
+  try{ const bmp = await createImageBitmap(blob); const k=Math.min(1, max/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(bmp.width*k)); c.height=Math.max(1,Math.round(bmp.height*k));
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height); bmp.close&&bmp.close(); return c.toDataURL('image/jpeg',0.78); }catch(e){ return null; }
 }
 function bytesContain(u8, str){ const n=new TextEncoder().encode(str); outer: for(let i=0;i<=u8.length-n.length;i++){ for(let j=0;j<n.length;j++) if(u8[i+j]!==n[j]) continue outer; return true; } return false; }
 async function analyzeImageBytes(u8, label){
@@ -253,14 +258,14 @@ async function analyzeOOXML(r, u8){
     const b = await zip.file(p).async('uint8array');
     const it = {name:p.split('/').pop(), size:b.length, path:p};
     if(/\.(png|jpe?g|gif|webp|bmp|tiff?)$/i.test(p)){
-      it.url = URL.createObjectURL(new Blob([b]));
+      it.url = await thumbDataURL(new Blob([b]), 320);
       if(b.length < 25e6){ const info = await analyzeImageBytes(b, it.name); it.info=info; info.ai.forEach(a=>addSig(r,a.lvl,a.t+' — '+it.name,'Attēls prezentācijā/dokumentā satur ģenerēšanas pazīmes.', esc(a.ev))); }
     }
     r.media.push(it);
   }
   if(media.length>60) r.notes.push(`Parādīti 60 no ${media.length} mediju failiem.`);
   const th = zip.file('docProps/thumbnail.jpeg') || zip.file('docProps/thumbnail.png');
-  if(th) r.thumb = URL.createObjectURL(new Blob([await th.async('uint8array')]));
+  if(th) r.thumb = await thumbDataURL(new Blob([await th.async('uint8array')]), 480);
 
   // tēma (sagatave)
   const theme = Object.keys(zip.files).find(p=>/theme\/theme1\.xml$/.test(p));
@@ -439,7 +444,7 @@ async function analyzeImage(r, u8, file){
   if(info.gps) addSig(r,'info','Attēlā ir GPS koordinātes','Attēls uzņemts ar ierīci, kas saglabāja atrašanās vietu. Ievēro privātumu.', esc(info.gps));
   if(info.fields.Make || info.fields.Model) addSig(r,'info','Uzņemts ar kameru/tālruni', 'Metadatos ir ierīces ražotājs/modelis — liecina par īstu fotogrāfiju (metadatus var arī viltot).', esc([info.fields.Make,info.fields.Model].filter(Boolean).join(' ')));
   r.facts={creator:info.fields.Artist||info.fields.creator||null, lastBy:null, app:soft||null, created:info.fields.DateTimeOriginal||info.fields.CreateDate||null, modified:info.fields.ModifyDate||null};
-  if(!/heic|avif|tiff/i.test(r.kind)) r.thumb = URL.createObjectURL(file);
+  if(!/heic|avif|tiff/i.test(r.kind)) r.thumb = await thumbDataURL(file, 640);
 }
 
 /* ---------------- Teksta fails ---------------- */
@@ -527,7 +532,7 @@ async function handleFiles(list){
   const files=[...list]; if(!files.length) return;
   for(let i=0;i<files.length;i++){
     $('#status').innerHTML = `<svg class="logo" viewBox="0 0 64 64"><use href="#ico-cheaker"/></svg> Pārbauda ${i+1}/${files.length}: ${esc(files[i].name)}…`;
-    const r = await analyzeFile(files[i]); r.idx = results.length; results.push(r);
+    const r = await analyzeFile(files[i]); r.idx = results.length; results.push(r); save(r);
   }
   $('#status').textContent = `Gatavs — ${results.length} ${results.length===1?'fails':'faili'}.`;
   renderAll();
@@ -643,7 +648,7 @@ function renderCard(r){
   const tech = `<div class="kv"><div>Faila izmērs</div><div>${fmtSize(r.size)} (${r.size} B)</div><div>Noteiktais formāts</div><div>${esc(r.sniff?r.sniff.label:'')}</div><div>Pirmie baiti</div><div class="mono">${esc(r.sniff?r.sniff.hex:'')}</div><div>Faila datums (diskā)</div><div>${esc(r.lastModifiedFS||'')}</div><div>MD5</div><div class="mono">${r.hashes.md5||''}</div><div>SHA-1</div><div class="mono">${r.hashes.sha1||''}</div><div>SHA-256</div><div class="mono">${r.hashes.sha256||''}</div></div>`;
   const extraLinks = (r.open?`<a href="${esc(r.open)}" target="_blank" rel="noopener noreferrer">Atvērt saiti ↗</a> `:'') + (r.download?`<a href="${esc(r.download)}" target="_blank" rel="noopener noreferrer">Lejupielādēt oriģinālu ↗</a> · <a href="${esc(r.pdf)}" target="_blank" rel="noopener noreferrer">Lejupielādēt PDF ↗</a>`:'');
   return `<article class="card ${r.level}" id="card${r.idx}">
-    <div class="card-hd"><div><h3>${esc(r.name)}</h3><div class="kind">${esc(r.kind)}${r.size?' · '+fmtSize(r.size):''}</div></div>
+    <div class="card-hd"><div><h3>${esc(r.name)}</h3><div class="kind">${esc(r.kind)}${r.size?' · '+fmtSize(r.size):''}${r.addedAt?' · pārbaudīts '+esc(fmtDate(r.addedAt)):''}</div></div>
       <div class="verdict"><button class="del del-card" data-i="${r.idx}" title="Dzēst šo failu no saraksta">🗑 Dzēst</button> <span class="badge ${r.level}">${r.isLink?'SAITE':'AI pazīmes: '+r.level}</span><div class="score">punkti ${r.score} · augstas ${counts('high')} · vidējas ${counts('med')} · zemas ${counts('low')}</div></div></div>
     <div class="keyfacts">${f.creator?`<span><b>Autors:</b> ${esc(f.creator)}</span>`:''}${f.lastBy?`<span><b>Saglabāja:</b> ${esc(f.lastBy)}</span>`:''}${f.app?`<span><b>Lietotne:</b> ${esc(f.app)}</span>`:''}${f.created?`<span><b>Izveidots:</b> ${esc(fmtDate(f.created))}</span>`:''}${f.modified?`<span><b>Mainīts:</b> ${esc(fmtDate(f.modified))}</span>`:''}${f.totalTime!=null?`<span><b>Rediģēts:</b> ${esc(f.totalTime)} min</span>`:''}${extraLinks?`<span>${extraLinks}</span>`:''}</div>
     ${r.notes.map(n=>`<p class="hint">⚠ ${esc(n)}</p>`).join('')}
@@ -669,16 +674,39 @@ drop.addEventListener('drop',e=>{e.preventDefault(); drop.classList.remove('over
 drop.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); input.click(); } });
 input.addEventListener('change',()=>{ handleFiles(input.files); input.value=''; });
 document.addEventListener('paste',e=>{ if(e.target.tagName==='INPUT') return; const fs=e.clipboardData&&e.clipboardData.files; if(fs&&fs.length) handleFiles(fs); });
-$('#linkform').addEventListener('submit',e=>{ e.preventDefault(); const v=$('#link').value.trim(); if(!v) return; const r=analyzeLink(v); verdict(r); r.idx=results.length; results.push(r); $('#link').value=''; renderAll(); const c=document.getElementById('card'+r.idx); if(c) c.scrollIntoView({behavior:'smooth'}); });
+$('#linkform').addEventListener('submit',e=>{ e.preventDefault(); const v=$('#link').value.trim(); if(!v) return; const r=analyzeLink(v); verdict(r); r.idx=results.length; results.push(r); save(r); $('#link').value=''; renderAll(); const c=document.getElementById('card'+r.idx); if(c) c.scrollIntoView({behavior:'smooth'}); });
 $('#btn-clear').addEventListener('click', async ()=>{ if(!results.length) return;
   const edited = results.filter(r=>r.msgEdited).length;
-  if(!await confirmBox('Dzēst visus rezultātus?', `No saraksta tiks ${pl(results.length,'noņemts','noņemti')} ${results.length} ${pl(results.length,'fails','faili')}${edited?` un ${edited} ${pl(edited,'rediģēta ziņa','rediģētas ziņas')}`:''}. Faili tavā datorā netiek mainīti.`, 'Dzēst visus')) return;
-  results.forEach(freeUrls); results.length=0; renderAll(); $('#status').textContent='Saraksts ir tukšs.'; });
+  if(!await confirmBox('Dzēst visus rezultātus?', `No saraksta tiks ${pl(results.length,'noņemts','noņemti')} ${results.length} ${pl(results.length,'fails','faili')}${edited?` un ${edited} ${pl(edited,'rediģēta ziņa','rediģētas ziņas')}`:''}${persistOn()?', arī no pārlūkā saglabātajiem datiem':''}. Faili tavā datorā netiek mainīti.`, 'Dzēst visus')) return;
+  results.forEach(freeUrls); results.length=0; renderAll(); if(persistOn()) Store.clear().catch(()=>{}); $('#status').textContent='Saraksts ir tukšs.'; });
 $('#btn-print').addEventListener('click',()=>{ document.querySelectorAll('#results details').forEach(d=>d.open=true); window.print(); });
 $('#btn-json').addEventListener('click',()=>{
   const data = results.map(r=>({name:r.name,size:r.size,kind:r.kind,level:r.level,score:r.score,facts:r.facts,signals:r.signals.map(s=>({level:s.lvl,title:s.t,detail:s.d.replace(/<[^>]+>/g,''),evidence:s.ev.replace(/<[^>]+>/g,'')})),metadata:r.meta.map(([s,k,v])=>({section:s,key:k,value:v})),links:r.links,zip:r.zip,hashes:r.hashes,content:r.units.map(u=>({label:u.label,text:u.text,notes:u.notes||''})),notes:r.notes,message:r.isLink?'':msgFor(r)}));
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify({tool:'Failu pārbaude',generated:new Date().toISOString(),files:data},null,2)],{type:'application/json'})); a.download='failu-parbaude-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
 });
+
+/* ---------------- Saglabāšana pārlūkā (IndexedDB, pēc izvēles) ---------------- */
+const Store = {
+  db:null,
+  async open(){ if(this.db) return this.db; this.db = await new Promise((res,rej)=>{ const q=indexedDB.open('cheaker',1);
+    q.onupgradeneeded=()=>q.result.createObjectStore('results',{keyPath:'id'}); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); }); return this.db; },
+  async tx(mode, fn){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction('results',mode); const st=t.objectStore('results'); const out=fn(st); t.oncomplete=()=>res(out&&out.result); t.onerror=()=>rej(t.error); }); },
+  all(){ return this.tx('readonly', st=>st.getAll()); },
+  put(r){ return this.tx('readwrite', st=>st.put(serial(r))); },
+  del(id){ return this.tx('readwrite', st=>st.delete(id)); },
+  clear(){ return this.tx('readwrite', st=>st.clear()); },
+};
+function serial(r){ const o = JSON.parse(JSON.stringify(r)); delete o.idx; return o; }
+function persistOn(){ try{ return localStorage.getItem('cheaker-persist')==='1'; }catch(e){ return false; } }
+async function save(r){ if(!persistOn()) return; try{ await Store.put(r); }catch(e){ console.warn(e); $('#status').textContent='Neizdevās saglabāt pārlūkā: '+e.message; } }
+const saveSoon = (()=>{ const t={}; return r=>{ clearTimeout(t[r.id]); t[r.id]=setTimeout(()=>save(r),500); }; })();
+async function restore(){
+  if(!persistOn()) return;
+  try{ const items = (await Store.all()) || []; if(!items.length) return;
+    items.sort((a,b)=>(a.addedAt||'').localeCompare(b.addedAt||'')); items.forEach(r=>results.push(r)); reindex(); renderAll();
+    const last = items[items.length-1].addedAt; $('#status').textContent = `Atjaunoti ${items.length} ${pl(items.length,'saglabāts rezultāts','saglabāti rezultāti')} no pārlūka (pēdējais ${fmtDate(last)}).`;
+  }catch(e){ $('#status').textContent='Saglabātos datus neizdevās nolasīt: '+e.message; }
+}
 
 /* ---------------- Dzēšana ar apstiprinājumu ---------------- */
 function confirmBox(title, text, okLabel){
@@ -690,15 +718,15 @@ const pl=(n,a,b)=>(n%10===1&&n%100!==11)?a:b;
 function reindex(){ results.forEach((r,i)=>r.idx=i); }
 async function deleteOne(i){
   const r=results[i]; if(!r) return;
-  const ok = await confirmBox('Dzēst failu no saraksta?', `“${r.name}” tiks noņemts no pārbaudes rezultātiem${r.msgEdited?', arī tava rediģētā ziņa izglītojamajam':''}. Fails tavā datorā netiek mainīts.`);
+  const ok = await confirmBox('Dzēst failu no saraksta?', `“${r.name}” tiks noņemts no pārbaudes rezultātiem${r.msgEdited?', arī tava rediģētā ziņa izglītojamajam':''}${persistOn()?' un no pārlūkā saglabātajiem datiem':''}. Fails tavā datorā netiek mainīts.`);
   if(!ok) return;
-  freeUrls(r); results.splice(i,1); reindex(); renderAll();
+  freeUrls(r); results.splice(i,1); reindex(); renderAll(); if(persistOn()) Store.del(r.id).catch(()=>{});
   $('#status').textContent = results.length ? `Dzēsts. Sarakstā ${results.length} ${pl(results.length,'fails','faili')}.` : 'Saraksts ir tukšs.';
 }
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '1.2.0 · 2026-12-12';
+const VERSION = '1.3.0 · 2026-12-12';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -719,7 +747,7 @@ document.addEventListener('click', e => {
   const fb = e.target.closest('.filters button'); if(fb){ filter=fb.dataset.f; document.querySelectorAll('.filters button').forEach(b=>b.classList.toggle('on',b===fb)); renderAll(); }
 });
 document.addEventListener('input', e => {
-  if(e.target.matches('textarea.msg')){ const r=results[+e.target.dataset.i]; r.msg=e.target.value; r.msgEdited=true; const st=e.target.parentNode.querySelector('.msg-state'); if(st) st.textContent='rediģēta'; }
+  if(e.target.matches('textarea.msg')){ const r=results[+e.target.dataset.i]; r.msg=e.target.value; r.msgEdited=true; saveSoon(r); const st=e.target.parentNode.querySelector('.msg-state'); if(st) st.textContent='rediģēta'; }
   if(e.target.id==='sign'){ try{ localStorage.setItem('cheaker-sign', e.target.value.trim()); }catch(err){}
     document.querySelectorAll('textarea.msg').forEach(t=>{ const r=results[+t.dataset.i]; if(!r.msgEdited) t.value=msgFor(r); }); }
 });
@@ -729,9 +757,24 @@ document.addEventListener('click', async e => {
   if(c){ const t=c.closest('.msgbox').querySelector('textarea'); let ok=false;
     try{ await navigator.clipboard.writeText(t.value); ok=true; }catch(err){ t.select(); ok=document.execCommand('copy'); }
     const old=c.textContent; c.textContent = ok?'Nokopēts ✓':'Iezīmē un kopē ar Ctrl+C'; setTimeout(()=>c.textContent=old,1800); }
-  if(rs){ const r=results[+rs.dataset.i]; r.msgEdited=false; const t=rs.closest('.msgbox').querySelector('textarea'); t.value=msgFor(r); rs.parentNode.querySelector('.msg-state').textContent=''; }
+  if(rs){ const r=results[+rs.dataset.i]; r.msgEdited=false; saveSoon(r); const t=rs.closest('.msgbox').querySelector('textarea'); t.value=msgFor(r); rs.parentNode.querySelector('.msg-state').textContent=''; }
 });
 (function(){ const inp=$('#sign'); if(inp) inp.value=getSign(); })();
+(function(){ const sw=$('#persist'); if(!sw) return; sw.checked=persistOn();
+  if(!window.indexedDB){ sw.disabled=true; sw.parentNode.title='Šis pārlūks neatbalsta saglabāšanu'; return; }
+  sw.addEventListener('change', async ()=>{
+    if(sw.checked){ try{ localStorage.setItem('cheaker-persist','1'); }catch(e){}
+      for(const r of results) await save(r);
+      $('#status').textContent = `Saglabāšana ieslēgta${results.length?` — saglabāti ${results.length} ${pl(results.length,'rezultāts','rezultāti')}`:''}. Dati paliek tikai šajā pārlūkā.`;
+    } else {
+      const ok = await confirmBox('Izslēgt saglabāšanu?', 'No šī pārlūka tiks izdzēsti visi saglabātie rezultāti un ziņas. Pašreiz atvērtie rezultāti paliks redzami līdz lapas aizvēršanai.', 'Izslēgt un dzēst');
+      if(!ok){ sw.checked=true; return; }
+      try{ localStorage.removeItem('cheaker-persist'); }catch(e){}
+      await Store.clear().catch(()=>{}); $('#status').textContent='Saglabāšana izslēgta, saglabātie dati izdzēsti.';
+    }
+  });
+  restore();
+})();
 window.addEventListener('hashchange', ()=>{ const h=location.hash.slice(1); if(TABS.includes(h)) showTab(h,false); });
 showTab(location.hash.slice(1), false);
 $('#ver').textContent = VERSION;

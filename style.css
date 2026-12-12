@@ -159,7 +159,14 @@ textarea.msg{width:100%;margin-top:6px;padding:12px 14px;border:1px solid var(--
 textarea.msg:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
 .msg-actions{display:flex;gap:8px;align-items:center;margin-top:8px}
 .msg-state{color:var(--mute);font-size:12.5px}
-.sign{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin-left:auto}
+.switch{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-left:auto;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.switch .track{width:36px;height:20px;border-radius:20px;background:var(--line);position:relative;transition:background .2s;flex:none}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.switch input:checked+.track{background:var(--ok)}
+.switch input:checked+.track::after{transform:translateX(16px)}
+.switch input:focus-visible+.track{outline:3px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:2px}
+.sign{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
 .sign input{padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit;width:190px}
 
 /* ---------- Dzēšana ---------- */
@@ -213,7 +220,7 @@ dialog#confirm p{margin:0;color:var(--mute);word-break:break-word}
   .ico-lens{transform:translate(34px,36px)}
 }
 @media print{
-  button.del,.msg-actions,.sign,#splash,.top,.drop,.linkform,.actions,.filters,.foot,.empty,#tab-instrukcija,#tab-par,#tab-privatums,.hero p{display:none!important}
+  .switch,button.del,.msg-actions,.sign,#splash,.top,.drop,.linkform,.actions,.filters,.foot,.empty,#tab-instrukcija,#tab-par,#tab-privatums,.hero p{display:none!important}
   body{background:#fff;color:#000}
   .card,.tablewrap{box-shadow:none;break-inside:avoid-page}
   details>summary::before{display:none}

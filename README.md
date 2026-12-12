@@ -24,6 +24,8 @@ Izstrādātājs: **[CADET.LV](https://cadet.lv)**
 - Markdown pēdas (`**…**`, `*…*`, `###`), neaizpildītas veidnes (`[gads]`), AI instrukcijas tekstā
 - AI attēlu metadati un C2PA
 - Līdzības starp vairākiem failiem (kopīgs teksts, autors, sagatave)
+- **Saglabāšana pārlūkā** (pēc izvēles, IndexedDB) — rezultāti un ziņas pieejami arī vēlāk
+- **Dzēšana** ar apstiprinājumu katram failam vai visiem
 - **Ziņa izglītojamajam** — rediģējams skaidrojums vienkāršā valodā ar atrastajām pazīmēm, gatavs kopēšanai
 
 > Pazīmes nav pierādījums. Rīks palīdz atrast, ko pajautāt autoram.
@@ -41,7 +43,7 @@ Settings → Pages → Source: **Deploy from a branch** → Branch: `main` / `(r
 
 ## Privātums
 
-Nav servera daļas, sīkdatņu vai analītikas. Saglabāta tiek tikai tēmas izvēle (`localStorage`). Pilna politika — rīkā, cilnē “Privātums”.
+Nav servera daļas, sīkdatņu vai analītikas. Pēc noklusējuma saglabāta tiek tikai tēma un paraksts (`localStorage`). Rezultātu saglabāšana pārlūkā (`IndexedDB`) ir jāieslēdz pašam. Pilna politika — rīkā, cilnē “Privātums”.
 
 ## Bibliotēkas (iekļautas mapē `lib/`)
 
