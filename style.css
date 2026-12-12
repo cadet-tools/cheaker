@@ -153,6 +153,15 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 .thumb{max-width:340px;max-height:260px;border:1px solid var(--line);border-radius:10px;margin-top:8px}
 .hint{color:var(--mute);font-size:13.5px;margin:4px 0 8px}
 
+/* ---------- Ziņa izglītojamajam ---------- */
+.msgbox>summary{color:var(--accent)}
+textarea.msg{width:100%;margin-top:6px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:14px/1.6 inherit;font-family:inherit;resize:vertical}
+textarea.msg:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.msg-actions{display:flex;gap:8px;align-items:center;margin-top:8px}
+.msg-state{color:var(--mute);font-size:12.5px}
+.sign{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin-left:auto}
+.sign input{padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit;width:190px}
+
 /* ---------- Dokumentu lapas ---------- */
 .doc{max-width:860px;margin:28px auto 10px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:26px 32px;box-shadow:var(--shadow)}
 .doc h1{margin:0 0 8px;font-size:28px}
@@ -188,7 +197,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
   .ico-lens{transform:translate(34px,36px)}
 }
 @media print{
-  #splash,.top,.drop,.linkform,.actions,.filters,.foot,.empty,#tab-instrukcija,#tab-par,#tab-privatums,.hero p{display:none!important}
+  .msg-actions,.sign,#splash,.top,.drop,.linkform,.actions,.filters,.foot,.empty,#tab-instrukcija,#tab-par,#tab-privatums,.hero p{display:none!important}
   body{background:#fff;color:#000}
   .card,.tablewrap{box-shadow:none;break-inside:avoid-page}
   details>summary::before{display:none}

@@ -24,6 +24,7 @@ Izstrādātājs: **[CADET.LV](https://cadet.lv)**
 - Markdown pēdas (`**…**`, `*…*`, `###`), neaizpildītas veidnes (`[gads]`), AI instrukcijas tekstā
 - AI attēlu metadati un C2PA
 - Līdzības starp vairākiem failiem (kopīgs teksts, autors, sagatave)
+- **Ziņa izglītojamajam** — rediģējams skaidrojums vienkāršā valodā ar atrastajām pazīmēm, gatavs kopēšanai
 
 > Pazīmes nav pierādījums. Rīks palīdz atrast, ko pajautāt autoram.
 

@@ -570,6 +570,65 @@ function renderAll(){
 }
 let filter='all';
 
+
+/* ---------------- Ziņa izglītojamajam ---------------- */
+const FRIENDLY = [
+  [/AI izsekošanas|utm_source/i, 'saitē ir “utm_source=chatgpt.com” vai līdzīgs parametrs — tas rodas, kopējot saiti no ChatGPT (vai cita AI) atbildes'],
+  [/Markdown/i, 'tekstā ir zvaigznītes vai restītes (**, *, ###) — tas ir AI tērzēšanas formatējums, kas iekopēts tekstā'],
+  [/veidnes vieta/i, 'tekstā palikušas neaizpildītas veidnes vietas, piemēram, “[gads]”'],
+  [/Lorem ipsum/i, 'tekstā palicis sagataves aizpildteksts (Lorem ipsum)'],
+  [/AI paskaidrojums|AI frāze/i, 'tekstā ir teikumi, kas izskatās pēc AI paskaidrojumiem vai norādījumiem, nevis pēc tava paša teksta'],
+  [/OpenAI|ChatGPT|python-pptx|python-docx|bibliotēk|AI prezentāciju|AI rīks|ģenerēts ar programmu/i, 'faila tehniskie dati (metadati) rāda, ka fails izveidots ar AI rīku vai programmu, nevis PowerPoint/Word'],
+  [/Unix|Nav saglabāts|Rediģēšanas laiks 0/i, 'fails nav ticis rediģēts PowerPoint/Word programmā (rediģēšanas laiks 0 minūtes)'],
+  [/rediģēšanas sesij|rsid|settings\.xml/i, 'teksts, šķiet, ielīmēts dokumentā vienā reizē'],
+  [/attēla metadati|uzvedni|C2PA/i, 'attēlā ir dati, kas norāda uz AI ģenerētu attēlu'],
+  [/Krievu UI/i, 'tekstā iekopēts tehnisks programmas teksts (piem., “Маркер списка”), kas liecina par kopēšanu no cita avota'],
+  [/share\.google/i, 'avoti norādīti kā saīsinātas Google saites, no kurām nav redzams īstais avots'],
+  [/Kirilicas/i, 'dažos vārdos sajaukti latīņu un krievu burti — tas liecina par teksta kopēšanu'],
+  [/Atsauces \[/i, 'tekstā ir numurētas atsauces [1], [2], kas raksturīgas AI meklēšanas atbildēm'],
+  [/gadskaitlis|1\. gadā/i, 'tekstā ir vieta “1. gadā”, kur, iespējams, kopējot pazudis gadskaitlis'],
+  [/paplašinājums neatbilst/i, 'faila nosaukuma paplašinājums neatbilst faila saturam'],
+];
+const SKIP_MSG = /domuzīm|GPS|kameru|dažādi lietotāji|Eksportēts|Izdrukāts|PDF no pārlūka|Canva saturu|Google fails|Ārēja saite/i;
+const unhtml = h => { const d=document.createElement('div'); d.innerHTML=h; return d.textContent; };
+function getSign(){ try{ return localStorage.getItem('cheaker-sign')||''; }catch(e){ return ''; } }
+function buildMessage(r){
+  const items = new Map();
+  for(const s of r.signals){
+    if(s.lvl==='info' || SKIP_MSG.test(s.t)) continue;
+    const fr = (FRIENDLY.find(([re])=>re.test(s.t))||[null, unhtml(s.t).replace(/\s*\(\d+×\)$/,'').toLowerCase()])[1];
+    const ev = s.ev||'';
+    const where = [...new Set([...ev.matchAll(/\[([^\]]+)\]/g)].map(m=>m[1]).filter(w=>/slaids|lappuse|lpp|saite|dokument|teksts|saturs|lapa/i.test(w)).map(w=>w.replace(/^Saite \((.*)\)$/,'$1')))].slice(0,4);
+    const mk = (ev.match(/<mark>([\s\S]*?)<\/mark>/)||[])[1];
+    const quote = mk ? unhtml(mk).trim().slice(0,110) : '';
+    if(!items.has(fr)) items.set(fr,{where:new Set(), quote});
+    where.forEach(w=>items.get(fr).where.add(w));
+  }
+  const L = [];
+  L.push('Sveiki!','');
+  L.push(`Pārbaudīju tavu iesniegto darbu “${r.name}” ar failu pārbaudes rīku CHEAKER.`);
+  if(r.level==='ZEMA' || !items.size){
+    L.push('','Būtiskas mākslīgā intelekta (AI) vai kopēšanas pazīmes netika atrastas. Paldies par darbu!');
+    L.push('','Prezentēšanas laikā būs daži jautājumi par saturu — sagatavojies pastāstīt par savu darbu ar saviem vārdiem.');
+  } else {
+    L.push('', r.level==='AUGSTA'
+      ? 'Darbā atradu vairākas pazīmes, kas liecina, ka saturs vai fails, iespējams, veidots ar mākslīgā intelekta (AI) rīku vai kopēts:'
+      : 'Darbā atradu dažas pazīmes, kuras gribētu ar tevi pārrunāt:');
+    L.push('');
+    for(const [fr,v] of items){
+      const w = v.where.size ? ` (${[...v.where].join(', ')})` : '';
+      L.push(`• ${fr.charAt(0).toUpperCase()+fr.slice(1)}${w}${v.quote?` — „${v.quote}”`:''}.`);
+    }
+    L.push('','Šīs pazīmes pašas par sevi nav pierādījums. Lūdzu, sagatavojies pastāstīt:');
+    L.push('• kā tu veidoji šo darbu un kurās programmās;','• kādus avotus izmantoji;','• ko nozīmē augstāk minētās vietas tavā darbā.');
+    L.push('','Ja izmantoji AI rīkus, pasaki to atklāti un paskaidro, kā tieši. Ja nepieciešams, darbu varēsi pilnveidot un iesniegt atkārtoti.');
+  }
+  const sign = getSign();
+  L.push('','Ar cieņu,', sign || 'Instruktors');
+  return L.join('\n');
+}
+function msgFor(r){ if(!r.msgEdited) r.msg = buildMessage(r); return r.msg; }
+
 function renderCard(r){
   const f=r.facts||{};
   const counts = l => r.signals.filter(s=>s.lvl===l).length;
@@ -594,6 +653,10 @@ function renderCard(r){
     ${linkHtml?`<details><summary>Saites <span class="cnt">(${r.links.length})</span></summary>${linkHtml}</details>`:''}
     ${mediaHtml?`<details><summary>Attēli un mediji <span class="cnt">(${r.media.length})</span></summary>${mediaHtml}</details>`:''}
     ${r.thumb?`<details><summary>Priekšskatījums</summary><img class="thumb" src="${r.thumb}" alt=""></details>`:''}
+    ${r.isLink?'':`<details class="msgbox"${r.msgOpen?' open':''} data-i="${r.idx}"><summary>✉ Ziņa izglītojamajam <span class="cnt">— rediģējama, kopē un nosūti</span></summary>
+      <textarea class="msg" data-i="${r.idx}" rows="14" spellcheck="true">${esc(msgFor(r))}</textarea>
+      <div class="msg-actions"><button class="primary copy-msg" data-i="${r.idx}">Kopēt ziņu</button><button class="reset-msg" data-i="${r.idx}">Atjaunot sākotnējo</button><span class="msg-state">${r.msgEdited?'rediģēta':''}</span></div>
+    </details>`}
     ${r.isLink?'':`<details><summary>Tehniskā informācija (kontrolsummas)</summary>${tech}</details>`}
   </article>`;
 }
@@ -610,12 +673,12 @@ $('#linkform').addEventListener('submit',e=>{ e.preventDefault(); const v=$('#li
 $('#btn-clear').addEventListener('click',()=>{ results.length=0; renderAll(); $('#status').textContent=''; });
 $('#btn-print').addEventListener('click',()=>{ document.querySelectorAll('#results details').forEach(d=>d.open=true); window.print(); });
 $('#btn-json').addEventListener('click',()=>{
-  const data = results.map(r=>({name:r.name,size:r.size,kind:r.kind,level:r.level,score:r.score,facts:r.facts,signals:r.signals.map(s=>({level:s.lvl,title:s.t,detail:s.d.replace(/<[^>]+>/g,''),evidence:s.ev.replace(/<[^>]+>/g,'')})),metadata:r.meta.map(([s,k,v])=>({section:s,key:k,value:v})),links:r.links,zip:r.zip,hashes:r.hashes,content:r.units.map(u=>({label:u.label,text:u.text,notes:u.notes||''})),notes:r.notes}));
+  const data = results.map(r=>({name:r.name,size:r.size,kind:r.kind,level:r.level,score:r.score,facts:r.facts,signals:r.signals.map(s=>({level:s.lvl,title:s.t,detail:s.d.replace(/<[^>]+>/g,''),evidence:s.ev.replace(/<[^>]+>/g,'')})),metadata:r.meta.map(([s,k,v])=>({section:s,key:k,value:v})),links:r.links,zip:r.zip,hashes:r.hashes,content:r.units.map(u=>({label:u.label,text:u.text,notes:u.notes||''})),notes:r.notes,message:r.isLink?'':msgFor(r)}));
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify({tool:'Failu pārbaude',generated:new Date().toISOString(),files:data},null,2)],{type:'application/json'})); a.download='failu-parbaude-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
 });
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '1.0.0 · 2026-12-12';
+const VERSION = '1.1.0 · 2026-12-12';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -635,6 +698,20 @@ document.addEventListener('click', e => {
   const row = e.target.closest('#sumtable tr[data-i]'); if(row){ const c=document.getElementById('card'+row.dataset.i); if(c) c.scrollIntoView({behavior:'smooth'}); return; }
   const fb = e.target.closest('.filters button'); if(fb){ filter=fb.dataset.f; document.querySelectorAll('.filters button').forEach(b=>b.classList.toggle('on',b===fb)); renderAll(); }
 });
+document.addEventListener('input', e => {
+  if(e.target.matches('textarea.msg')){ const r=results[+e.target.dataset.i]; r.msg=e.target.value; r.msgEdited=true; const st=e.target.parentNode.querySelector('.msg-state'); if(st) st.textContent='rediģēta'; }
+  if(e.target.id==='sign'){ try{ localStorage.setItem('cheaker-sign', e.target.value.trim()); }catch(err){}
+    document.querySelectorAll('textarea.msg').forEach(t=>{ const r=results[+t.dataset.i]; if(!r.msgEdited) t.value=msgFor(r); }); }
+});
+document.addEventListener('toggle', e => { if(e.target.classList && e.target.classList.contains('msgbox')) results[+e.target.dataset.i].msgOpen = e.target.open; }, true);
+document.addEventListener('click', async e => {
+  const c = e.target.closest('.copy-msg'), rs = e.target.closest('.reset-msg');
+  if(c){ const t=c.closest('.msgbox').querySelector('textarea'); let ok=false;
+    try{ await navigator.clipboard.writeText(t.value); ok=true; }catch(err){ t.select(); ok=document.execCommand('copy'); }
+    const old=c.textContent; c.textContent = ok?'Nokopēts ✓':'Iezīmē un kopē ar Ctrl+C'; setTimeout(()=>c.textContent=old,1800); }
+  if(rs){ const r=results[+rs.dataset.i]; r.msgEdited=false; const t=rs.closest('.msgbox').querySelector('textarea'); t.value=msgFor(r); rs.parentNode.querySelector('.msg-state').textContent=''; }
+});
+(function(){ const inp=$('#sign'); if(inp) inp.value=getSign(); })();
 window.addEventListener('hashchange', ()=>{ const h=location.hash.slice(1); if(TABS.includes(h)) showTab(h,false); });
 showTab(location.hash.slice(1), false);
 $('#ver').textContent = VERSION;
