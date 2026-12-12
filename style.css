@@ -388,8 +388,10 @@ dialog#confirm p{margin:0;color:var(--mute);word-break:break-word}
 .privacy-grid b{display:block;margin-bottom:4px}
 .privacy-grid span{color:var(--mute);font-size:13.5px}
 
-.foot{position:fixed;left:0;right:0;bottom:0;z-index:15;border-top:1px solid var(--line);padding:9px 0;font-size:12.5px;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:saturate(1.4) blur(10px)}
-body{padding-bottom:52px}
+/* kājene lapas beigās; īsā lapā — ekrāna apakšā (ne fiksēta) */
+body{min-height:100vh;display:flex;flex-direction:column}
+body>main{flex:1 0 auto;width:100%}
+.foot{flex-shrink:0;margin-top:40px;border-top:1px solid var(--line);padding:14px 0 18px;font-size:12.5px;background:var(--card)}
 .foot-row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .foot a{color:inherit}
 
