@@ -624,7 +624,7 @@ const FRIENDLY = [
   [/Markdown/i, 'tekstā ir zvaigznītes vai restītes (**, *, ###) — tas ir AI tērzēšanas formatējums, kas iekopēts tekstā'],
   [/veidnes vieta/i, 'tekstā palikušas neaizpildītas veidnes vietas, piemēram, “[gads]”'],
   [/Lorem ipsum/i, 'tekstā palicis sagataves aizpildteksts (Lorem ipsum)'],
-  [/AI paskaidrojums|AI frāze/i, 'tekstā ir teikumi, kas izskatās pēc AI paskaidrojumiem vai norādījumiem, nevis pēc tava paša teksta'],
+  [/AI paskaidrojums|AI frāze/i, 'tekstā ir teikumi, kas izskatās pēc AI paskaidrojumiem vai norādījumiem, nevis pēc paša autora rakstīta teksta'],
   [/OpenAI|ChatGPT|python-pptx|python-docx|bibliotēk|AI prezentāciju|AI rīks|ģenerēts ar programmu/i, 'faila tehniskie dati (metadati) rāda, ka fails izveidots ar AI rīku vai programmu, nevis PowerPoint/Word'],
   [/Unix|Nav saglabāts|Rediģēšanas laiks 0/i, 'fails nav ticis rediģēts PowerPoint/Word programmā (rediģēšanas laiks 0 minūtes)'],
   [/rediģēšanas sesij|rsid|settings\.xml/i, 'teksts, šķiet, ielīmēts dokumentā vienā reizē'],
@@ -645,40 +645,55 @@ function buildMessage(r){
     if(s.lvl==='info' || s.lvl==='ok' || SKIP_MSG.test(s.t)) continue;
     const fr = (FRIENDLY.find(([re])=>re.test(s.t))||[null, unhtml(s.t).replace(/\s*\(\d+×\)$/,'').toLowerCase()])[1];
     const ev = s.ev||'';
-    const where = [...new Set([...ev.matchAll(/\[([^\]]+)\]/g)].map(m=>m[1]).filter(w=>/slaids|lappuse|lpp|saite|dokument|teksts|saturs|lapa/i.test(w)).map(w=>w.replace(/^Saite \((.*)\)$/,'$1')))].slice(0,4);
+    const where = [...new Set([...ev.matchAll(/\[([^\]]+)\]/g)].map(m=>m[1]).filter(w=>/slaids|lappuse|lpp|saite|dokument|teksts|saturs|lapa/i.test(w)).map(w=>w.replace(/^Saite \((.*)\)$/,'$1')).map(w=>w.charAt(0).toUpperCase()+w.slice(1)))].slice(0,4);
     const mk = (ev.match(/<mark>([\s\S]*?)<\/mark>/)||[])[1];
     const quote = mk ? unhtml(mk).trim().slice(0,110) : '';
     if(!items.has(fr)) items.set(fr,{where:new Set(), quote});
     where.forEach(w=>items.get(fr).where.add(w));
   }
-  const oks = r.signals.filter(x=>x.lvl==='ok').map(x=>unhtml(x.t).toLowerCase());
+  const oks = r.signals.filter(x=>x.lvl==='ok').map(x=>({t:unhtml(x.t), d:unhtml(x.d)}));
   const qs = qStats(r), discussed = qs.ok+qs.bad>0;
+  const f = r.facts||{};
   const L = [];
-  L.push('Sveiki!','');
-  L.push(`Kopsavilkums par tavu iesniegto darbu „${r.name}”.`);
+  L.push('Labdien!','');
+  L.push(`Kopsavilkums par Jūsu iesniegto darbu „${r.name}”${r.addedAt?` (pārbaudīts ${fmtDate(r.addedAt).slice(0,10)})`:''}.`);
   L.push('', 'REZULTĀTS: ' + (r.level==='AUGSTA' ? 'darbā atrastas vairākas pazīmes, ka saturs vai fails, iespējams, veidots ar mākslīgā intelekta (AI) rīku vai kopēts.'
-                         : r.level==='VIDĒJA' ? 'darbā atrastas dažas pazīmes, kuras jāpārrunā.'
+                         : r.level==='VIDĒJA' ? 'darbā atrastas dažas pazīmes, kuras nepieciešams precizēt.'
                          : 'būtiskas AI vai kopēšanas pazīmes netika atrastas.'));
+  const fd = [f.app?`programma: ${f.app}`:'', f.creator?`autors failā: ${f.creator}`:'', f.lastBy&&f.lastBy!==f.creator?`pēdējais saglabāja: ${f.lastBy}`:'', f.totalTime!=null&&f.totalTime!==undefined?`rediģēšanas laiks: ${f.totalTime} min`:'', r.units.filter(u=>/^Slaids/.test(u.label)).length?`slaidi: ${r.units.filter(u=>/^Slaids/.test(u.label)).length}`:''].filter(Boolean);
+  if(fd.length) L.push('', 'FAILA DATI: ' + fd.join(' · ') + '.');
   if(items.size){
-    L.push('','KO ATRADU:');
-    for(const [fr,v] of items){ const w = v.where.size ? ` (${[...v.where].join(', ')})` : ''; L.push(`• ${fr.charAt(0).toUpperCase()+fr.slice(1)}${w}${v.quote?` — „${v.quote}”`:''}.`); }
+    L.push('', `ATRASTĀS PAZĪMES (${items.size}):`);
+    let n=0;
+    for(const [fr,v] of items){ n++;
+      L.push(`${n}. ${fr.charAt(0).toUpperCase()+fr.slice(1)}.`);
+      if(v.where.size) L.push(`   Vieta darbā: ${[...v.where].join(', ')}.`);
+      if(v.quote) L.push(`   Fragments: „${v.quote}”.`);
+    }
+    L.push('', 'Šīs pazīmes pašas par sevi nav pierādījums — tās norāda vietas, kuras nepieciešams precizēt sarunā.');
   }
-  if(oks.length){ L.push('','LABAIS:'); oks.forEach(o=>L.push(`• ${o.charAt(0).toUpperCase()+o.slice(1)}.`)); }
+  if(oks.length){ L.push('','PATSTĀVĪGA DARBA PAZĪMES:'); oks.forEach(o=>L.push(`• ${o.t}: ${o.d.replace(/\s*—.*$/,'').replace(/\.$/,'')}.`)); }
   if(discussed){
-    L.push('','SARUNAS REZULTĀTS:', `• Atbildēji uz ${qs.ok} no ${qs.ok+qs.bad} jautājumiem.`);
-    const miss=[]; for(const g of qGroupsFor(r)) for(const it of g.items) if(it.st==='bad') miss.push(it.q.replace(/\s*\((Slaids|Lappuse) \d+\)/,''));
-    if(miss.length){ L.push('','Jautājumi, uz kuriem neatbildēji — pārskati šo savā darbā:'); miss.slice(0,6).forEach(q=>L.push(`• ${q}`)); }
-    L.push('', qs.bad===0 ? 'Paldies — tu saproti sava darba saturu.' : qs.bad<=qs.ok ? 'Lielāko daļu saturs tev ir skaidrs; pārskati augstāk minētos jautājumus.' : 'Sarunā redzams, ka darba saturs tev nav pietiekami skaidrs. Darbs jāpilnveido un jāiesniedz atkārtoti.');
-  } else if(r.level!=='ZEMA' && items.size){
-    L.push('','Šīs pazīmes pašas par sevi nav pierādījums. Lūdzu, sagatavojies sarunai un pastāsti:');
-    L.push('• kā tu veidoji šo darbu un kurās programmās;','• kādus avotus izmantoji;','• ko nozīmē augstāk minētās vietas tavā darbā.');
-    L.push('','Ja izmantoji AI rīkus, pasaki to atklāti un paskaidro, kā tieši.');
-  } else {
-    L.push('','Prezentējot būs daži jautājumi par saturu — sagatavojies pastāstīt par savu darbu ar saviem vārdiem. Paldies par darbu!');
+    L.push('','SARUNAS REZULTĀTS:', `• Jūs atbildējāt uz ${qs.ok} no ${qs.ok+qs.bad} jautājumiem.`);
+    const miss=[]; for(const g of qGroupsFor(r)) for(const it of g.items) if(it.st==='bad') miss.push(toJus(it.q.replace(/\s*\((Slaids|Lappuse) \d+\)/,'')));
+    if(miss.length){ L.push('Jautājumi, uz kuriem neatbildējāt:'); miss.slice(0,8).forEach(q=>L.push(`• ${q}`)); }
+    L.push(qs.bad===0 ? 'Paldies — Jūs labi pārzināt sava darba saturu.' : qs.bad<=qs.ok ? 'Lielākā daļa satura Jums ir skaidra; lūdzu, pārskatiet augstāk minētās vietas.' : 'Sarunā redzams, ka darba saturs Jums nav pietiekami skaidrs. Lūdzu, pilnveidojiet darbu un iesniedziet to atkārtoti.');
   }
+  const sel = sumQuestions(r);
+  if(sel.length){
+    L.push('', `PRECIZĒJOŠIE JAUTĀJUMI — lūdzu, sagatavojiet atbildes${discussed?'':' sarunai'}:`);
+    sel.forEach((q,i)=>L.push(`${i+1}. ${toJus(q.replace(/\s*\((Slaids|Lappuse) \d+\)/,''))}`));
+  }
+  if(items.size && !discussed) L.push('', 'Ja izmantojāt AI rīkus, lūdzu, norādiet to atklāti un paskaidrojiet, kā tieši tos izmantojāt.');
+  if(!items.size && !sel.length && !discussed) L.push('', 'Prezentācijas laikā būs daži jautājumi par saturu — lūdzu, sagatavojieties pastāstīt par savu darbu ar saviem vārdiem. Paldies par darbu!');
   L.push('','Ar cieņu,', getSign() || 'Instruktors');
   return L.join('\n');
 }
+function sumQuestions(r){ const out=[]; for(const g of qGroupsFor(r)) for(const it of g.items) if(it.inSum) out.push(it.q); return out; }
+const JUS = [['Paskaidro','Paskaidrojiet'],['Pastāsti','Pastāstiet'],['pastāsti','pastāstiet'],['Izstāsti','Izstāstiet'],['Nosauc','Nosauciet'],['Parādi','Parādiet'],['parādi','parādiet'],['Atver','Atveriet'],['Izvēlies','Izvēlieties'],
+  ['veidoji','veidojāt'],['strādāji','strādājāt'],['taisīji','taisījāt'],['izmantoji','izmantojāt'],['pārbaudīji','pārbaudījāt'],['nokopēji','nokopējāt'],['uzrakstīji','uzrakstījāt'],['kopēji','kopējāt'],['saglabāji','saglabājāt'],['sāki','sākāt'],
+  ['Tavā','Jūsu'],['tavā','Jūsu'],['tavs','Jūsu'],['tava','Jūsu'],['tavu','Jūsu'],['tev','Jums'],['tu','Jūs']];
+function toJus(q){ return q.split(/(„[^”]*”)/).map((part,i)=>{ if(i%2) return part; let t=part; for(const [a,b] of JUS) t=t.replace(new RegExp('(^|[^\\p{L}])'+a+'(?=[^\\p{L}]|$)','gu'),'$1'+b); t=t.replace(/(^|[^\p{L}])(\p{L}{2,}(?:oj|īj|āj|ēj|uj|ij))i(?=[^\p{L}]|$)/gu,'$1$2āt'); return t; }).join(''); }
 function msgFor(r){ if(!r.msgEdited) r.msg = buildMessage(r); return r.msg; }
 
 function renderQBox(r){
@@ -689,19 +704,34 @@ function renderQBox(r){
       <ol>${grp.items.map((it,k)=>`<li class="qitem${it.st?' st-'+it.st:''}" data-g="${gi}" data-k="${k}">
           <span class="qtext" contenteditable="true" spellcheck="true">${esc(it.q)}</span>
           ${it.a?`<span class="qans" title="Pareizā atbilde — redzama tikai tev">atbilde: <b>${esc(it.a)}</b></span>`:''}
-          <span class="qbtns"><button class="q-st ok" data-st="ok" title="Atbildēja pareizi">✓</button><button class="q-st bad" data-st="bad" title="Neatbildēja / lasīja no ekrāna">✗</button><button class="q-del" title="Dzēst jautājumu">🗑</button></span>
+          <span class="qbtns"><button class="q-sum${it.inSum?' on':''}" title="${it.inSum?'Izņemt no kopsavilkuma':'Iekļaut kopsavilkumā izglītojamajam'}">📨</button><button class="q-st ok" data-st="ok" title="Atbildēja pareizi">✓</button><button class="q-st bad" data-st="bad" title="Neatbildēja / lasīja no ekrāna">✗</button><button class="q-del" title="Dzēst jautājumu">🗑</button></span>
         </li>`).join('')}</ol>
       <form class="q-add" data-g="${gi}"><input type="text" placeholder="+ Pievienot savu jautājumu un Enter" aria-label="Pievienot jautājumu"></form>
     </section>`).join('');
   return `<details class="qbox"${r.qOpen?' open':''} data-i="${r.idx}" data-okey="qOpen"><summary>❓ Jautājumi sarunai <span class="cnt">— ${st.n} jautājumi${st.ok+st.bad?` · ✓ ${st.ok} · ✗ ${st.bad}`:''}</span></summary>
-    <p class="hint">Atzīmē sarunas laikā: <b>✓</b> — atbildēja ar saviem vārdiem, <b>✗</b> — neatbildēja vai lasīja no ekrāna. Atzīmes automātiski parādās kopsavilkumā izglītojamajam. Jautājumus var labot (uzspied uz teksta), dzēst un pievienot.</p>
+    <p class="hint"><b>📨</b> — iekļaut jautājumu kopsavilkumā izglītojamajam (precizējošie jautājumi). <b>✓</b> — atbildēja ar saviem vārdiem, <b>✗</b> — neatbildēja vai lasīja no ekrāna; atzīmes parādās kopsavilkumā kā sarunas rezultāts. Jautājumus var labot (uzspied uz teksta), dzēst un pievienot.</p>
     <div class="qgrid" data-i="${r.idx}">${groups}</div>
     <div class="msg-actions"><button class="primary q-copy-all" data-i="${r.idx}">Kopēt visus jautājumus</button><button class="q-reset" data-i="${r.idx}">Atjaunot sākotnējos</button><span class="msg-state">${r.qEdited?'rediģēts':''}</span></div>
     <p class="hint"><b>Kā vērtēt:</b> atbild uzreiz ar saviem vārdiem un zina vairāk par slaidu = patstāvīgs darbs; lasa no ekrāna vai nevar paskaidrot savus teikumus/vārdus = saturs nav paša. Viena nezināšana ≠ krāpšanās (uztraukums) — skaties kopainu.</p>
   </details>`;
 }
+function renderMsgBox(r){
+  const g = qGroupsFor(r), sel=[], rest=[];
+  g.forEach((grp,gi)=>grp.items.forEach((it,k)=>(it.inSum?sel:rest).push({gi,k,grp,it})));
+  const chips = sel.length ? sel.map(x=>`<li><span class="qtag sm q-${x.grp.id}">${x.grp.id}</span><span class="sq">${esc(x.it.q)}</span><button class="sum-rm" data-g="${x.gi}" data-k="${x.k}" title="Noņemt no kopsavilkuma">Noņemt</button></li>`).join('') : '<li class="muted">Nav izvēlētu jautājumu — pievieno no saraksta vai ar 📨 pie jautājuma.</li>';
+  const opts = g.map((grp,gi)=>{ const o=rest.filter(x=>x.gi===gi); return o.length?`<optgroup label="${grp.id}. ${esc(grp.title)}">${o.map(x=>`<option value="${x.gi}:${x.k}">${esc(x.it.q.length>110?x.it.q.slice(0,107)+'…':x.it.q)}</option>`).join('')}</optgroup>`:''; }).join('');
+  return `<details class="editbox msgbox"${r.msgOpen?' open':''} data-i="${r.idx}" data-okey="msgOpen"><summary>📨 Kopsavilkums izglītojamajam <span class="cnt">— ${sel.length} precizējoši jautājumi · gatavs nosūtīšanai</span></summary>
+    <div class="sumq"><b>Precizējošie jautājumi kopsavilkumā (${sel.length})</b>
+      <ol class="sumlist">${chips}</ol>
+      ${rest.length?`<div class="sumadd"><select class="sum-sel" aria-label="Izvēlies jautājumu"><option value="">+ Pievienot jautājumu no saraksta…</option>${opts}</select><button class="sum-add">Pievienot</button><button class="sum-all-b" title="Pievienot visus B bloka jautājumus">+ visi par pazīmēm</button><button class="sum-none">Noņemt visus</button></div>`:`<div class="sumadd"><button class="sum-none">Noņemt visus</button></div>`}
+    </div>
+    ${r.msgEdited?'<p class="hint warn">⚠ Kopsavilkuma teksts ir rediģēts ar roku — jautājumu izmaiņas tajā neparādās. Spied “Atjaunot sākotnējo”, lai tekstu ģenerētu no jauna.</p>':''}
+    <textarea class="edit" data-i="${r.idx}" data-field="msg" rows="20" spellcheck="true">${esc(msgFor(r))}</textarea>
+    <div class="msg-actions"><button class="primary copy-edit">Kopēt kopsavilkumu</button><button class="reset-edit" data-i="${r.idx}" data-field="msg">Atjaunot sākotnējo</button><span class="msg-state">${r.msgEdited?'rediģēts':''}</span></div></details>`;
+}
+function refreshMsg(r){ const old=document.querySelector(`#card${r.idx} details.msgbox`); if(old){ const tmp=document.createElement('div'); tmp.innerHTML=renderMsgBox(r); old.replaceWith(tmp.firstElementChild); } }
 function refreshQ(r){ const old=document.querySelector(`#card${r.idx} details.qbox`); if(old){ const tmp=document.createElement('div'); tmp.innerHTML=renderQBox(r); old.replaceWith(tmp.firstElementChild); }
-  if(!r.msgEdited){ const t=document.querySelector(`#card${r.idx} textarea.edit[data-field="msg"]`); if(t) t.value=msgFor(r); } saveSoon(r); }
+  refreshMsg(r); saveSoon(r); }
 function editBox(r, field, okey, title, sub, rows, text, copyLabel){
   return `<details class="editbox ${field}box"${r[okey]?' open':''} data-i="${r.idx}" data-okey="${okey}"><summary>${title} <span class="cnt">— ${sub}</span></summary>
     <textarea class="edit" data-i="${r.idx}" data-field="${field}" rows="${rows}" spellcheck="true">${esc(text)}</textarea>
@@ -747,7 +777,7 @@ function renderCard(r){
       <details open><summary>AI pēdas un pazīmes <span class="cnt">(${sigs.length}${oks.length?' + '+oks.length+' patstāvīga darba':''})</span></summary>${sigHtml}</details>
       ${r.isLink?'':renderQBox(r)}
       ${r.style?`<details><summary>📊 Satura un stila analīze <span class="cnt">${r.style.index!=null?'(indekss '+r.style.index+'/100)':''}</span></summary>${styleHtml(r.style)}</details>`:''}
-      ${r.isLink?'':editBox(r,'msg','msgOpen','📨 Kopsavilkums izglītojamajam','gatavs nosūtīšanai, rediģējams', 16, msgFor(r), 'Kopēt kopsavilkumu')}
+      ${r.isLink?'':renderMsgBox(r)}
       ${unitHtml?`<details><summary>Saturs — teksts <span class="cnt">(${units.length})</span></summary>${unitHtml}</details>`:''}
       ${metaHtml?`<details><summary>Metadati <span class="cnt">(${r.meta.length})</span></summary><div class="kv">${metaHtml}</div></details>`:''}
       ${linkHtml?`<details><summary>Saites <span class="cnt">(${r.links.length})</span></summary>${linkHtml}</details>`:''}
@@ -808,6 +838,11 @@ document.addEventListener('click', async e => {
   const li = e.target.closest('.qitem'); const card = e.target.closest('.card'); const r = card ? results[+card.dataset.i] : null;
   if(!r) return;
   const stb = e.target.closest('.q-st'); if(stb && li){ const it=qGroupsFor(r)[+li.dataset.g].items[+li.dataset.k]; it.st = it.st===stb.dataset.st ? '' : stb.dataset.st; refreshQ(r); return; }
+  const qs_ = e.target.closest('.q-sum'); if(qs_ && li){ const it=qGroupsFor(r)[+li.dataset.g].items[+li.dataset.k]; it.inSum=!it.inSum; refreshQ(r); return; }
+  const srm = e.target.closest('.sum-rm'); if(srm){ qGroupsFor(r)[+srm.dataset.g].items[+srm.dataset.k].inSum=false; refreshQ(r); return; }
+  const sad = e.target.closest('.sum-add'); if(sad){ const v=sad.parentNode.querySelector('.sum-sel').value; if(!v) return; const [gi,k]=v.split(':').map(Number); qGroupsFor(r)[gi].items[k].inSum=true; refreshQ(r); return; }
+  const sab = e.target.closest('.sum-all-b'); if(sab){ const b=qGroupsFor(r).find(g=>g.id==='B'); if(b) b.items.forEach(it=>it.inSum=true); refreshQ(r); return; }
+  const sno = e.target.closest('.sum-none'); if(sno){ qGroupsFor(r).forEach(g=>g.items.forEach(it=>it.inSum=false)); refreshQ(r); return; }
   const del = e.target.closest('.q-del'); if(del && li){ qGroupsFor(r)[+li.dataset.g].items.splice(+li.dataset.k,1); r.qEdited=true; refreshQ(r); return; }
   const cg = e.target.closest('.q-copy-g'); if(cg){ const grp=qGroupsFor(r)[+cg.dataset.g]; copyText(cg, `${grp.id}. ${grp.title}\n`+grp.items.map((it,i)=>`${i+1}. ${it.q}`).join('\n')); return; }
   const ca = e.target.closest('.q-copy-all'); if(ca){ copyText(ca, questionsText(r,false)); return; }
@@ -818,6 +853,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => { const li=e.target.closest('.qtext') && e.target.closest('.qitem'); if(!li) return; const r=results[+e.target.closest('.card').dataset.i];
   qGroupsFor(r)[+li.dataset.g].items[+li.dataset.k].q = e.target.textContent; r.qEdited=true; saveSoon(r); });
 document.addEventListener('keydown', e => { if(e.target.classList && e.target.classList.contains('qtext') && e.key==='Enter'){ e.preventDefault(); e.target.blur(); } }, true);
+document.addEventListener('change', e => { const sel=e.target.closest('.sum-sel'); if(sel && sel.value){ const r=results[+sel.closest('.card').dataset.i]; const [gi,k]=sel.value.split(':').map(Number); qGroupsFor(r)[gi].items[k].inSum=true; refreshQ(r); } });
 document.addEventListener('submit', e => { const f=e.target.closest('.q-add'); if(!f) return; e.preventDefault(); const v=f.querySelector('input').value.trim(); if(!v) return;
   const r=results[+f.closest('.card').dataset.i]; qGroupsFor(r)[+f.dataset.g].items.push({q:v, custom:true}); r.qEdited=true; refreshQ(r);
   const nf=document.querySelector(`#card${r.idx} .q-add[data-g="${f.dataset.g}"] input`); if(nf) nf.focus(); });
@@ -840,7 +876,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.1.0 · 2026-12-12';
+const VERSION = '2.2.0 · 2026-12-12';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -874,7 +910,7 @@ document.addEventListener('click', async e => {
   if(c){ const t=c.closest('.editbox').querySelector('textarea'); let ok=false;
     try{ await navigator.clipboard.writeText(t.value); ok=true; }catch(err){ t.select(); ok=document.execCommand('copy'); }
     const old=c.textContent; c.textContent = ok?'Nokopēts ✓':'Iezīmē un kopē ar Ctrl+C'; setTimeout(()=>c.textContent=old,1800); }
-  if(rs){ const r=results[+rs.dataset.i], fl=rs.dataset.field; r[fl+'Edited']=false; const t=rs.closest('.editbox').querySelector('textarea'); t.value = fl==='q'?qFor(r):msgFor(r); saveSoon(r); rs.parentNode.querySelector('.msg-state').textContent=''; }
+  if(rs){ const r=results[+rs.dataset.i], fl=rs.dataset.field; r[fl+'Edited']=false; const t=rs.closest('.editbox').querySelector('textarea'); t.value = fl==='q'?qFor(r):msgFor(r); saveSoon(r); rs.parentNode.querySelector('.msg-state').textContent=''; if(fl==='msg') refreshMsg(r); }
 });
 (function(){ const inp=$('#sign'); if(inp) inp.value=getSign(); })();
 (function(){ const sw=$('#persist'); if(!sw) return; sw.checked=persistOn();

@@ -268,6 +268,19 @@ table.ind td{font-size:13px}
 .qitem.st-bad .q-st.bad{background:var(--high);border-color:var(--high);color:#fff}
 .q-add input{width:100%;margin-top:6px;padding:6px 9px;border:1px dashed var(--line);border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:13px}
 .q-add input:focus{border-style:solid;border-color:var(--accent);outline:none}
+.qbtns .q-sum{font-size:12px;filter:grayscale(1);opacity:.6}
+.qbtns .q-sum.on{filter:none;opacity:1;background:var(--accent-soft);border-color:var(--accent)}
+.sumq{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:color-mix(in srgb,var(--bg) 45%,var(--card))}
+.sumlist{margin:6px 0 8px;padding-left:22px;display:flex;flex-direction:column;gap:4px}
+.sumlist li{display:flex;align-items:flex-start;gap:8px;font-size:13.5px}
+.sumlist .sq{flex:1}
+.sumlist button{padding:2px 9px;font-size:12px}
+.sumlist button:hover{border-color:var(--high);color:var(--high)}
+.qtag.sm{width:20px;height:20px;font-size:11px;border-radius:6px;flex:none}
+.sumadd{display:flex;gap:6px;flex-wrap:wrap}
+.sumadd select{flex:1;min-width:220px;padding:6px 8px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit;font-size:13px}
+.sumadd button{padding:5px 10px;font-size:12.5px}
+.hint.warn{color:var(--med)}
 .quick{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 2px}
 .msgbox>summary{color:var(--accent)}
 

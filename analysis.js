@@ -152,6 +152,9 @@ function questionsText(r, withAnswers){
     grp.items.forEach((it,i)=>L.push(`${i+1}. ${it.q}${withAnswers&&it.a?`   [atbilde: ${it.a}]`:''}${it.st==='ok'?'   ✓':it.st==='bad'?'   ✗':''}`)); }
   return L.join('\n');
 }
-function qGroupsFor(r){ if(!r.qGroups) r.qGroups = buildQuestionGroups(r); return r.qGroups; }
+function qGroupsFor(r){
+  if(!r.qGroups){ r.qGroups = buildQuestionGroups(r);
+    if(r.level && r.level!=='ZEMA'){ const B=r.qGroups.find(g=>g.id==='B'), C=r.qGroups.find(g=>g.id==='C'); if(B) B.items.forEach(it=>it.inSum=true); if(C&&C.items[0]) C.items[0].inSum=true; } }
+  return r.qGroups; }
 function qFor(r){ return questionsText(r, true); }
 function qStats(r){ let ok=0,bad=0,n=0; for(const g of qGroupsFor(r)) for(const it of g.items){ n++; if(it.st==='ok') ok++; else if(it.st==='bad') bad++; } return {ok,bad,n}; }
