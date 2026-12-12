@@ -9,9 +9,9 @@
    ========================================================= */
 (function (global) {
   'use strict';
-  const VERSION = '1.0';
+  const VERSION = '1.1';
   const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  const nrm = s => String(s || '').toLowerCase().replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   const wc = t => { t = String(t || '').trim(); return t ? (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length : 0; };
   const nf = n => Number(n || 0).toLocaleString('lv-LV');
 
@@ -82,40 +82,56 @@
 
   /* ---------- 3. Atsauces tekstā ---------- */
   function citations(lines) {
-    const name = `[${CAP}][\\p{L}'’\\-]+`;
-    const extra = `(?:\\s(?:un|&|and)\\s${name}|\\s(?:u\\.\\s?c\\.|et\\sal\\.))?`;
-    const yr = `(\\d{4}[a-z]?|b\\.\\s?g\\.|n\\.d\\.)`;
-    const part = new RegExp(`(${name})${extra},?\\s${yr}`, 'u');
-    const narr = new RegExp(`(${name})${extra}\\s\\(${yr}[^)]*\\)`, 'gu');
+    const NAME = `[${CAP}][\\p{L}'’\\-]+`;
+    const STOPW = /^(Un|And|In|No|Kā|Pēc|Arī|Sk|Skat|Piem|Lpp|Pp|Vol|Nr|Tab|Att|Red|Ed|Eds|Citēts|Cit)$/i;
+    const namesOf = s => (s.replace(/\b(u\.\s?c\.|et\s?al\.?|un citi)/gi, ' ').match(new RegExp(NAME, 'gu')) || []).filter(n => n.length > 1 && !STOPW.test(n));
     const out = []; let numeric = 0;
-    lines.forEach(l => {
-      for (const m of l.t.matchAll(/\(([^()]{3,300})\)/g)) m[1].split(';').forEach(p => { const mm = p.trim().match(part); if (mm) out.push({ fam: mm[1], year: mm[2], loc: l.loc, ctx: ctxOf(l.t, m.index, m[0].length) }); });
-      for (const m of l.t.matchAll(narr)) out.push({ fam: m[1], year: m[2], loc: l.loc, ctx: ctxOf(l.t, m.index, m[0].length) });
-      numeric += (l.t.match(/\[\d+(?:[,–-]\s?\d+)*\]/g) || []).length;
+    const narr = new RegExp(`((?:${NAME})(?:(?:\\s?,\\s|\\s(?:un|&|and)\\s)(?:${NAME})){0,3})(?:\\s(?:u\\.\\s?c\\.|et\\sal\\.))?\\s\\((\\d{4}[a-z]?)(?:[,;:][^)]*)?\\)`, 'gu');
+    lines.forEach((l, li) => {
+      const t = l.t.replace(/(\d{4})\s+([a-z])(?=\s*[);,])/g, '$1$2');
+      for (const m of t.matchAll(/\(([^()]{3,300})\)/g)) m[1].split(';').forEach(p => {
+        const ym = p.match(/(\d{4}[a-z]?|b\.\s?g\.|n\.d\.)/i); if (!ym) return;
+        const yy = +ym[1].slice(0, 4); if (/^\d/.test(ym[1]) && (yy < 1800 || yy > 2100)) return;
+        const before = p.slice(0, ym.index); if (!before.trim() || before.split(/\s+/).length > 12) return;
+        const names = namesOf(before); if (!names.length) return;
+        out.push({ fam: names[0], names, year: ym[1].replace(/\s/g, ''), loc: l.loc, li, ctx: ctxOf(t, m.index, m[0].length) });
+      });
+      for (const m of t.matchAll(narr)) { const names = namesOf(m[1]); if (names.length) out.push({ fam: names[0], names, year: m[2], loc: l.loc, li, ctx: ctxOf(t, m.index, m[0].length) }); }
+      numeric += (t.match(/\[\d+(?:[,–-]\s?\d+)*\]/g) || []).length;
     });
-    return { list: out, numeric };
+    const seen = new Set();
+    return { list: out.filter(c => { const k = c.li + '|' + c.ctx + '|' + nrm(c.fam) + c.year; if (seen.has(k)) return false; seen.add(k); return true; }), numeric };
   }
   const ctxOf = (t, i, len) => (i > 50 ? '…' : '') + t.slice(Math.max(0, i - 50), i + len + 25) + (i + len + 25 < t.length ? '…' : '');
 
   /* ---------- 4. Avotu saraksts ---------- */
   function refEntries(sec, isWord) {
     const out = [];
+    const START = /^(\[\d+\]|\d+\.)?\s*(\p{Lu}[\p{L}'’\-]+(\s(von|van|de|der|da|di|le))?(\s\p{Lu}[\p{L}'’\-]+)?\s?,\s*(\p{Lu}\.|\p{Lu}\p{Ll}+[,.]?\s)|\p{Lu}{2,}[\p{Lu}'’\-]*\s?,|\p{Lu}[^.()]{2,120}\.?\s*\(\s?(1[89]|20)\d{2}|\p{Lu}[^.]{2,120}\.\s+\p{Lu}[^.]{2,200}\.\s+(1[89]|20)\d{2})/u;
+    const strict = !isWord && sec.lines.filter(l => START.test(l.t)).length >= 3;
     sec.lines.forEach(l => {
       const t = l.t;
-      if (t.length < 12) return;
-      const starts = /^(\[\d+\]|\d+\.)?\s*[\p{Lu}„"«]/u.test(t);
+      if (t.length < 4) return;
       const prev = out[out.length - 1];
-      if (!isWord && prev && (!starts || !/([.)]|\d|\/\S*)$/.test(prev.t))) prev.t += ' ' + t;
-      else out.push({ t, loc: l.loc });
+      let isNew;
+      if (isWord) isNew = t.length >= 12 || !prev;
+      else if (strict) isNew = START.test(t) || !prev;
+      else isNew = !prev || (/^(\[\d+\]|\d+\.)?\s*[\p{Lu}„"«]/u.test(t) && /([.)]|\d|\/\S*)$/.test(prev.t));
+      if (isNew) out.push({ t, loc: l.loc }); else prev.t += (/[-‐]$/.test(prev.t) ? '' : ' ') + t;
     });
     return out.map(x => {
       const body = x.t.replace(/^(\[\d+\]|\d+\.)\s*/, '');
-      const year = (body.match(/\b(1[89]\d{2}|20\d{2})[a-z]?\b/) || [])[0] || (/(b\.\s?g\.|n\.d\.)/i.test(body) ? 'b. g.' : '');
+      const year = ((body.replace(/(\d{4})\s([a-z])\b(?=[).,])/g, '$1$2')).match(/\b(1[89]\d{2}|20\d{2})[a-z]?\b/) || [])[0] || (/(b\.\s?g\.|n\.d\.)/i.test(body) ? 'b. g.' : '');
       return { ...x, body, first: body.split(/[,(.]/)[0].trim(), year, numbered: /^(\[\d+\]|\d+\.)\s/.test(x.t) };
     });
   }
   const y4 = y => String(y || '').slice(0, 4);
-  function citeMatches(c, r) { return r.year && y4(c.year) === y4(r.year) && nrm(r.body).includes(nrm(c.fam)); }
+  function citeMatches(c, r) {
+    if (!r.year || y4(c.year) !== y4(r.year)) return false;
+    const sfxC = String(c.year).slice(4), sfxR = String(r.year).slice(4); if (sfxC && sfxR && sfxC !== sfxR) return false;
+    const body = nrm(r.body);
+    return (c.names || [c.fam]).some(n => n.length >= 2 && new RegExp('(^|[^a-z])' + nrm(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z]|$)').test(body));
+  }
 
   function refIssues(refs) {
     const iss = [], add = (lvl, msg, ex) => iss.push({ lvl, msg, ex: ex || [] });
@@ -254,14 +270,22 @@
   .ac-chk{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 14px}.ac-chk div{display:flex;gap:7px;align-items:flex-start}.ac-chk .sub{padding-left:16px;font-size:13px}
   .ac-bar{height:7px;border-radius:6px;background:rgba(127,127,127,.15);overflow:hidden}.ac-bar i{display:block;height:100%;background:var(--accent,#0f766e);border-radius:6px}
   .ac table{width:100%;border-collapse:collapse;font-size:13.5px}.ac td,.ac th{padding:6px 8px;border-bottom:1px solid var(--line,var(--border,#ddd));text-align:left;vertical-align:middle}.ac th{font-size:11.5px;text-transform:uppercase;color:var(--mute,var(--muted,#667))}
-  .ac-note{font-size:12.5px;color:var(--mute,var(--muted,#667));margin-top:12px}`;
+  .ac-note{font-size:12.5px;color:var(--mute,var(--muted,#667));margin-top:12px}
+  .ac-grp{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px}.ac-grp-l{flex:none;width:120px;font-size:12.5px;color:var(--mute,var(--muted,#667));padding-top:5px}
+  .ac-pills{display:flex;flex-wrap:wrap;gap:6px}.ac-pill{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:550;padding:4px 10px;border-radius:20px;border:1px solid transparent;white-space:nowrap}
+  .ac-pill.ok{color:var(--ok,var(--green,#15803d));background:rgba(22,163,74,.1);border-color:rgba(22,163,74,.22)}.ac-pill.miss{color:var(--med,var(--amber,#b45309));background:rgba(217,119,6,.1);border-color:rgba(217,119,6,.3)}.ac-pill.opt{color:var(--mute,var(--muted,#667));background:rgba(127,127,127,.08);border-color:rgba(127,127,127,.2)}
+  .ac-rows{display:flex;flex-direction:column;gap:3px;margin-top:6px}.ac-row{display:grid;grid-template-columns:auto auto auto minmax(0,1fr);gap:8px;align-items:center;font-size:12.5px;min-width:0}
+  .ac-row b{white-space:nowrap}.ac-n{color:var(--mute,var(--muted,#667));min-width:22px}.ac-row i{font-style:normal;color:var(--mute,var(--muted,#667));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .ac,.ac *{min-width:0}.ac-ex{overflow-wrap:anywhere}
+  @media (max-width:640px){.ac-grp{flex-direction:column;gap:4px}.ac-grp-l{width:auto;padding:0}.ac-row{grid-template-columns:auto minmax(0,1fr)}.ac-row .ac-n{display:none}.ac-row i{grid-column:1/-1}}`;
   let cssDone = false;
   function ensureCss() { if (cssDone || typeof document === 'undefined') return; const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); cssDone = true; }
   const LV = { err: ['Kļūda', 'ac-err'], warn: ['Pārbaudi', 'ac-warn'], info: ['Ieteikums', 'ac-info'] };
+  const pill = s => `<span class="ac-pill ${s.ok ? 'ok' : s.opt ? 'opt' : 'miss'}" title="${s.ok ? 'Atrasts' : s.opt ? 'Nav atrasts — vajadzīgs, ja prasa vadlīnijas' : 'Nav atrasts — pārbaudi'}">${s.ok ? '✓' : s.opt ? '–' : '?'} ${e(s.label)}</span>`;
   const exHtml = ex => (ex || []).map(x => `<div class="ac-ex">${x.loc ? `<span class="ac-tag">${e(x.loc)}</span>` : ''}<i>${e(String(x.t).slice(0, 220))}</i></div>`).join('');
   function html(a, opt = {}) {
     ensureCss(); if (!a) return '';
-    const main = a.sections.filter(s => s.kind === 'main'), mx = Math.max(1, ...main.map(s => s.words));
+    const main = a.sections.filter(s => s.kind === 'main' && s.words > 0), mx = Math.max(1, ...main.map(s => s.words));
     const okS = a.structure.filter(s => !s.na);
     return `<div class="ac">
       <div class="ac-grid">
@@ -272,11 +296,12 @@
         <div class="ac-stat"><b>${a.captions.tables} / ${a.captions.figures}</b><span>tabulas / attēli</span></div>
       </div>
       <h4>Struktūra</h4>
-      <div class="ac-chk">${okS.map(s => `<div class="${s.sub ? 'sub' : ''}"><span class="ac-tag ${s.ok ? 'ac-ok' : s.opt ? 'ac-info' : 'ac-warn'}">${s.ok ? '✓' : s.opt ? '—' : '?'}</span><span>${e(s.label)}${!s.ok && s.opt ? ' <small>(ja prasa vadlīnijas)</small>' : ''}</span></div>`).join('')}</div>
+      <div class="ac-grp"><span class="ac-grp-l">Darba daļas</span><div class="ac-pills">${okS.filter(x => !x.sub).map(pill).join('')}</div></div>
+      ${okS.some(x => x.sub) ? `<div class="ac-grp"><span class="ac-grp-l">Ievadā atrasts</span><div class="ac-pills">${okS.filter(x => x.sub).map(x => pill({ ...x, label: x.label.replace('Ievadā — ', '') })).join('')}</div></div>` : ''}
       <h4>Atsauces tekstā ↔ avotu saraksts</h4>
       ${!a.refsCount ? `<p class="ac-note">Avotu saraksts netika atrasts (meklēts virsraksts “Izmantotie avoti”, “Literatūras saraksts”, “Bibliogrāfija”, “References”).</p>` : !a.cites ? `<p class="ac-note">Tekstā netika atrastas atsauces formā (Autors, gads). ${a.numericCites ? 'Darbā izmantotas numurētas atsauces [n] — tām salīdzināšana nenotiek.' : ''}</p>` : `
       <div class="ac-list">
-        <div class="ac-it"><span class="ac-tag ${a.orphan.length ? 'ac-err' : 'ac-ok'}">${a.orphan.length}</span> <b>atsauces tekstā, kurām nav atrasts avots sarakstā</b>${a.orphan.slice(0, 12).map(c => `<div class="ac-ex">${c.loc ? `<span class="ac-tag">${e(c.loc)}</span>` : ''}<b>${e(c.fam)}, ${e(c.year)}</b>${c.n > 1 ? ` · ${c.n}×` : ''} — <i>${e(c.ctx)}</i></div>`).join('')}${a.orphan.length > 12 ? `<div class="ac-ex">… un vēl ${a.orphan.length - 12}</div>` : ''}</div>
+        <div class="ac-it"><span class="ac-tag ${a.orphan.length ? 'ac-err' : 'ac-ok'}">${a.orphan.length}</span> <b>atsauces tekstā, kurām nav atrasts avots sarakstā</b><div class="ac-rows">${a.orphan.slice(0, 15).map(c => `<div class="ac-row"><span class="ac-tag">${e(c.loc || '—')}</span><b>${e((c.names || [c.fam]).slice(0, 2).join(', '))}${(c.names || []).length > 2 ? ' u. c.' : ''}, ${e(c.year)}</b><span class="ac-n">${c.n > 1 ? c.n + '×' : ''}</span><i title="${e(c.ctx)}">${e(c.ctx)}</i></div>`).join('')}</div>${a.orphan.length > 15 ? `<div class="ac-ex">… un vēl ${a.orphan.length - 15}</div>` : ''}</div>
         <div class="ac-it"><span class="ac-tag ${a.uncited.length ? 'ac-warn' : 'ac-ok'}">${a.uncited.length}</span> <b>avoti sarakstā, uz kuriem tekstā nav atrasta atsauce</b>${exHtml(a.uncited.slice(0, 12))}${a.uncited.length > 12 ? `<div class="ac-ex">… un vēl ${a.uncited.length - 12}</div>` : ''}</div>
       </div>`}
       ${a.refIssues.length ? `<h4>Avotu saraksta kvalitāte</h4><div class="ac-list">${a.refIssues.map(x => `<div class="ac-it"><span class="ac-tag ${LV[x.lvl][1]}">${LV[x.lvl][0]}</span> ${e(x.msg)}${exHtml(x.ex)}</div>`).join('')}</div>` : ''}
