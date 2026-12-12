@@ -482,3 +482,19 @@ body>main{flex:1 0 auto;width:100%}
   .card-body{display:block!important}
   .card{break-inside:auto}
 }
+
+/* vairāku darbu atzīmēšana */
+.selbar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:10px 0 6px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;font-size:13px}
+.selbar.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.selbar .selall{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
+.selbtns{display:flex;gap:4px}
+button.mini{padding:4px 9px;font-size:12.5px;display:inline-flex;align-items:center;gap:4px}
+button.mini svg.i{width:13px;height:13px}
+button.dangerish:not(:disabled){color:var(--high);border-color:color-mix(in srgb,var(--high) 55%,transparent)}
+button.dangerish:not(:disabled):hover{background:color-mix(in srgb,var(--high) 14%,transparent)}
+.navi input.nsel,.selbar input,#sumtable input{width:16px;height:16px;margin:0;flex:none;accent-color:var(--accent);cursor:pointer}
+.navi.sel{border-color:color-mix(in srgb,var(--accent) 60%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+#sumtable tr.sel td{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+#sumtable .selc{width:28px;text-align:center}
+#cf-text{white-space:pre-line}
+@media print{.selbar,.nsel,#sumtable .selc{display:none!important}}

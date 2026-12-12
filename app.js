@@ -668,17 +668,18 @@ function renderAll(){
   const c = l => results.filter(r=>r.level===l).length, seen = results.filter(r=>r.visited).length;
   $('#navstats').innerHTML = `${results.length} ${pl(results.length,'fails','faili')} · <span class="t-h">${c('AUGSTA')}</span> · <span class="t-m">${c('VIDĒJA')}</span> · <span class="t-z">${c('ZEMA')}</span> · skatīti ${seen}`;
   $('#navlist').innerHTML = results.map(r=>`<li class="navi ${r.level}${r.visited?' visited':''}${openIdx===r.idx?' active':''}" data-i="${r.idx}"${!navVisible(r)?' hidden':''} title="${esc(r.name)}">
-      <span class="dot"></span><span class="nm">${esc(r.name)}</span>${r.style&&r.style.index!=null?`<span class="si" title="Stila indekss">${r.style.index}</span>`:''}<span class="chk">${r.visited?I('check'):''}</span></li>`).join('');
-  $('#sumtable').innerHTML = '<tr><th>Fails</th><th>AI pēdas</th><th>Stils</th><th>Galvenā pazīme</th><th>Autors</th><th>Lietotne</th><th>Rediģ. laiks</th><th></th></tr>' +
+      <input type="checkbox" class="nsel" data-i="${r.idx}"${r.sel?' checked':''} aria-label="Atzīmēt ${esc(r.name)}"><span class="dot"></span><span class="nm">${esc(r.name)}</span>${r.style&&r.style.index!=null?`<span class="si" title="Stila indekss">${r.style.index}</span>`:''}<span class="chk">${r.visited?I('check'):''}</span></li>`).join('');
+  $('#sumtable').innerHTML = '<tr><th class="selc"><input type="checkbox" class="tsel-all" title="Atzīmēt visus redzamos" aria-label="Atzīmēt visus redzamos"></th><th>Fails</th><th>AI pēdas</th><th>Stils</th><th>Galvenā pazīme</th><th>Autors</th><th>Lietotne</th><th>Rediģ. laiks</th><th></th></tr>' +
     results.map(r=>{ const f=r.facts||{}; const top=r.signals.find(s=>s.lvl!=='info'&&s.lvl!=='ok')||r.signals.find(s=>s.lvl==='ok')||r.signals[0];
-      return `<tr data-i="${r.idx}" class="${r.visited?'visited':''}"${!navVisible(r)?' hidden':''}><td>${r.visited?'<span class="chk">'+I('check','xs')+'</span> ':''}${esc(r.name.length>55?r.name.slice(0,52)+'…':r.name)}</td><td><span class="badge ${r.level}">${lbl(r.level)}</span></td><td>${r.style&&r.style.index!=null?r.style.index:'—'}</td><td>${top?esc(unhtml(top.t)):'—'}</td><td>${esc(f.creator||'')}${f.lastBy&&f.lastBy!==f.creator?' → '+esc(f.lastBy):''}</td><td>${esc(f.app||'')}</td><td>${f.totalTime!=null&&f.totalTime!==undefined?esc(f.totalTime)+' min':''}</td><td><button class="del icon-del" data-i="${r.idx}" title="Dzēst šo failu no saraksta" aria-label="Dzēst">${I('trash')}</button></td></tr>`; }).join('');
+      return `<tr data-i="${r.idx}" class="${r.visited?'visited':''}${r.sel?' sel':''}"${!navVisible(r)?' hidden':''}><td class="selc"><input type="checkbox" class="nsel" data-i="${r.idx}"${r.sel?' checked':''} aria-label="Atzīmēt"></td><td>${r.visited?'<span class="chk">'+I('check','xs')+'</span> ':''}${esc(r.name.length>55?r.name.slice(0,52)+'…':r.name)}</td><td><span class="badge ${r.level}">${lbl(r.level)}</span></td><td>${r.style&&r.style.index!=null?r.style.index:'—'}</td><td>${top?esc(unhtml(top.t)):'—'}</td><td>${esc(f.creator||'')}${f.lastBy&&f.lastBy!==f.creator?' → '+esc(f.lastBy):''}</td><td>${esc(f.app||'')}</td><td>${f.totalTime!=null&&f.totalTime!==undefined?esc(f.totalTime)+' min':''}</td><td><button class="del icon-del" data-i="${r.idx}" title="Dzēst šo failu no saraksta" aria-label="Dzēst">${I('trash')}</button></td></tr>`; }).join('');
   $('#sumcount').textContent = `(${results.length})`;
   const sim = similarity(); $('#similar').hidden = !sim; $('#simbody').innerHTML = sim;
   $('#results').innerHTML = results.map(renderCard).join('');
+  syncSel();
 }
 function navVisible(r){ return (filter==='all'||r.level===filter) && (!navQuery || r.name.toLowerCase().includes(navQuery)); }
 function applyVisibility(){ results.forEach(r=>{ const v=navVisible(r);
-  document.querySelectorAll(`.navi[data-i="${r.idx}"],#sumtable tr[data-i="${r.idx}"],#card${r.idx}`).forEach(el=>el.hidden=!v); }); }
+  document.querySelectorAll(`.navi[data-i="${r.idx}"],#sumtable tr[data-i="${r.idx}"],#card${r.idx}`).forEach(el=>el.hidden=!v); }); syncSel(); }
 function syncState(){
   document.querySelectorAll('.card').forEach(el=>{ const r=results[+el.dataset.i]; el.classList.toggle('open', r.idx===openIdx); el.classList.toggle('visited', !!r.visited && r.idx!==openIdx); });
   document.querySelectorAll('.navi').forEach(el=>{ const r=results[+el.dataset.i]; el.classList.toggle('active', r.idx===openIdx); el.classList.toggle('visited', !!r.visited); el.querySelector('.chk').innerHTML = r.visited?I('check'):''; });
@@ -969,7 +970,7 @@ const Store = {
   del(id){ return this.tx('readwrite', st=>st.delete(id)); },
   clear(){ return this.tx('readwrite', st=>st.clear()); },
 };
-function serial(r){ const o = JSON.parse(JSON.stringify(r)); delete o.idx; return o; }
+function serial(r){ const o = JSON.parse(JSON.stringify(r)); delete o.idx; delete o.sel; return o; }
 function persistOn(){ try{ return localStorage.getItem('cheaker-persist')==='1'; }catch(e){ return false; } }
 async function save(r){ if(!persistOn()) return; try{ await Store.put(r); }catch(e){ console.warn(e); $('#status').textContent='Neizdevās saglabāt pārlūkā: '+e.message; } }
 const saveSoon = (()=>{ const t={}; return r=>{ clearTimeout(t[r.id]); t[r.id]=setTimeout(()=>save(r),500); }; })();
@@ -1139,7 +1140,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.6.0 · 2026-12-12';
+const VERSION = '2.6.1 · 2026-12-12';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1156,6 +1157,47 @@ function showTab(id, push){
   if(push) LOG.add('tab',{tab:id});
   window.scrollTo({top:0});
 }
+/* ---------------- Vairāku darbu atzīmēšana un dzēšana ---------------- */
+let selAnchor = null;
+const selected = () => results.filter(r=>r.sel);
+function syncSel(){
+  const vis = results.filter(navVisible), n = selected().length, nv = vis.filter(r=>r.sel).length;
+  document.querySelectorAll('.nsel').forEach(cb=>{ const r=results[+cb.dataset.i]; if(!r) return; cb.checked=!!r.sel; const row=cb.closest('.navi,tr'); if(row) row.classList.toggle('sel', !!r.sel); });
+  const all=$('#sel-all'), tall=document.querySelector('.tsel-all');
+  [all,tall].forEach(cb=>{ if(!cb) return; cb.checked = vis.length>0 && nv===vis.length; cb.indeterminate = nv>0 && nv<vis.length; });
+  const c=$('#sel-count'); if(c) c.textContent = n ? `Atzīmēti ${n}` : 'Atzīmēt visus';
+  const d=$('#sel-del'); if(d){ d.disabled=!n; d.lastChild.textContent = n ? ` Dzēst (${n})` : ' Dzēst'; }
+  const no=$('#sel-none'); if(no) no.disabled=!n;
+  const sb=$('#selbar'); if(sb) sb.classList.toggle('active', n>0);
+}
+function setSelVisible(on){ results.filter(navVisible).forEach(r=>r.sel=on); syncSel(); }
+async function deleteSelected(){
+  const list = selected(); if(!list.length) return;
+  const names = list.slice(0,6).map(r=>'• '+r.name).join('\n') + (list.length>6?`\n… un vēl ${list.length-6}`:'');
+  const ok = await confirmBox(`Dzēst ${list.length} ${pl(list.length,'failu','failus')} no saraksta?`, `${names}\n\nTie tiks noņemti no pārbaudes rezultātiem${persistOn()?' un no pārlūkā saglabātajiem datiem':''}, arī rediģētās ziņas un jautājumi. Faili tavā datorā netiek mainīti.`, `Dzēst (${list.length})`);
+  if(!ok) return;
+  LOG.add('file-del-bulk',{count:list.length, files:list.map(r=>r.name), levels:list.map(r=>r.level)});
+  const ids = new Set(list);
+  if(openIdx!=null && results[openIdx] && ids.has(results[openIdx])) openIdx=null;
+  list.forEach(r=>{ freeUrls(r); if(persistOn()) Store.del(r.id).catch(()=>{}); });
+  for(let i=results.length-1;i>=0;i--) if(ids.has(results[i])) results.splice(i,1);
+  if(openIdx!=null){ const keep=results.findIndex(r=>r.idx===openIdx); openIdx = keep>=0?keep:null; }
+  reindex(); selAnchor=null; renderAll();
+  $('#status').textContent = results.length ? `Dzēsti ${list.length}. Sarakstā ${results.length} ${pl(results.length,'fails','faili')}.` : 'Saraksts ir tukšs.';
+}
+document.addEventListener('click', e => {
+  const cb = e.target.closest('input.nsel');
+  if(cb){ e.stopPropagation(); const i=+cb.dataset.i, on=cb.checked;
+    if(e.shiftKey && selAnchor!=null && results[selAnchor]){ const [a,b]=[Math.min(selAnchor,i),Math.max(selAnchor,i)]; for(let k=a;k<=b;k++) if(navVisible(results[k])) results[k].sel=on; }
+    else if(results[i]) results[i].sel=on;
+    selAnchor=i; syncSel(); return; }
+  if(e.target.closest('#sumtable td.selc,#sumtable th.selc')){ e.stopPropagation(); if(e.target.matches('.tsel-all')) setSelVisible(e.target.checked); return; }
+  if(e.target.closest('#sel-all')){ setSelVisible(e.target.checked); return; }
+  if(e.target.closest('#sel-seen')){ results.forEach(r=>{ if(r.visited && navVisible(r)) r.sel=true; }); syncSel(); return; }
+  if(e.target.closest('#sel-none')){ results.forEach(r=>r.sel=false); selAnchor=null; syncSel(); return; }
+  if(e.target.closest('#sel-del')){ deleteSelected(); return; }
+}, true);
+
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tab]'); if(t){ e.preventDefault(); showTab(t.dataset.tab, true); return; }
   const row = e.target.closest('#sumtable tr[data-i]'); if(row){ openCard(+row.dataset.i,{keep:true}); return; }
