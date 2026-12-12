@@ -581,3 +581,14 @@ body.loading-files #drop,body.loading-files #btn-folder{opacity:.55;pointer-even
 .aibox .ai-md p{margin:6px 0}.aibox .ai-md ul,.aibox .ai-md ol{margin:6px 0 6px 20px;padding:0}.aibox .ai-md li{margin:3px 0}.aibox .ai-t th{background:var(--bg2);text-align:left;border:1px solid var(--line);padding:5px 7px}.aibox .ai-t{border-collapse:collapse;margin:8px 0;width:100%;font-size:13px}.aibox .ai-t td{border:1px solid var(--line);padding:5px 7px;vertical-align:top}
 .aibox .ai-err{color:var(--high)}
 @media print{.aibox .ai-set,.aibox .ai-acts{display:none}}
+
+/* Office panelis */
+.office-bar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--card,#fff);border-bottom:1px solid var(--line);font-size:13px}
+.office-bar .ob-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.office-bar .ob-dot{width:9px;height:9px;border-radius:50%;background:#9aa4b2;flex:none}.office-bar.on .ob-dot{background:#22a06b}
+.office-bar .ob-btn{font:inherit;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:var(--accent-soft);color:var(--ink);cursor:pointer}
+.office-mode .top .tabs{display:none}
+.btn-dl{display:inline-block;margin-top:6px;padding:7px 12px;border-radius:9px;background:var(--accent);color:#fff!important;text-decoration:none;font-weight:600}
+.office-guide{margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:8px 12px}.office-guide summary{cursor:pointer}
+
+.office-mode .drop,.office-mode #drop,.office-mode .dropzone{display:none!important}

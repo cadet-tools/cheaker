@@ -1013,7 +1013,8 @@ $('#btn-json').addEventListener('click',()=>{
 /* ---------------- WriteVibe sesija ----------------
    Ja CHEAKER atvērts no WriteVibe (?from=writevibe vai iegultā logā), tas strādā atsevišķā sesijā:
    instruktora saglabātie darbi netiek rādīti, un WriteVibe darbs netiek saglabāts pārlūka sarakstā. */
-const PANEL_MODE = /[?&]from=writevibe\b/i.test(location.search) || (window.parent && window.parent !== window);
+const OFFICE_MODE = /[?&]office=1\b/i.test(location.search);
+const PANEL_MODE = OFFICE_MODE || /[?&]from=writevibe\b/i.test(location.search) || (window.parent && window.parent !== window);
 if(PANEL_MODE) document.documentElement.classList.add('panel-mode');
 /* ---------------- Saglabāšana pārlūkā (IndexedDB, pēc izvēles) ---------------- */
 const Store = {
@@ -1196,7 +1197,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.8.0 · 2026-12-12';
+const VERSION = '2.9.0 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1276,7 +1277,7 @@ document.addEventListener('click', async e => {
   if(rs){ const r=results[+rs.dataset.i], fl=rs.dataset.field; r[fl+'Edited']=false; const t=rs.closest('.editbox').querySelector('textarea'); t.value = fl==='q'?qFor(r):msgFor(r); saveSoon(r); rs.parentNode.querySelector('.msg-state').textContent=''; if(fl==='msg') refreshMsg(r); }
 });
 (function(){ const inp=$('#sign'); if(inp) inp.value=getSign(); })();
-(function(){ if(!PANEL_MODE) return; const st=$('#status'); const bar=document.createElement('div'); bar.className='panel-note'; bar.innerHTML='<b>WriteVibe sesija</b> — šeit redzams tikai darbs, ko atsūtīja WriteVibe. Tavi CHEAKER saglabātie darbi šajā logā netiek rādīti, un šis darbs netiek saglabāts.'; const a=$('.actions'); if(a) a.parentNode.insertBefore(bar, a); })();
+(function(){ if(!PANEL_MODE) return; const st=$('#status'); const bar=document.createElement('div'); bar.className='panel-note'; bar.innerHTML= OFFICE_MODE ? '<b>Office panelis</b> — pārbauda šobrīd atvērto dokumentu vai prezentāciju. Tavi saglabātie darbi šeit netiek rādīti, un šis netiek saglabāts.' : '<b>WriteVibe sesija</b> — šeit redzams tikai darbs, ko atsūtīja WriteVibe. Tavi CHEAKER saglabātie darbi šajā logā netiek rādīti, un šis darbs netiek saglabāts.'; const a=$('.actions'); if(a) a.parentNode.insertBefore(bar, a); })();
 (function(){ const sw=$('#persist'); if(!sw) return; sw.checked=persistOn();
   if(!window.indexedDB){ sw.disabled=true; sw.parentNode.title='Šis pārlūks neatbalsta saglabāšanu'; return; }
   sw.addEventListener('change', async ()=>{
