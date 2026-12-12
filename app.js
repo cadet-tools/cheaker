@@ -1321,7 +1321,7 @@ $('#ver').textContent = VERSION; LOG.add('session',{ua:navigator.userAgent.repla
 })();
 
 /* ---------------- Savienojums ar WriteVibe paneli (cadet-tools/WriteVibe) ----------------
-   Panelis atver CHEAKER jaunā cilnē un nosūta darba failu ar postMessage. Fails paliek pārlūkā.
+   Panelis atver CHEAKER jaunā cilnē (telefonā — iegultā logā) un nosūta darba failu ar postMessage. Fails paliek pārlūkā.
    Rezultātu kopsavilkums tiek nosūtīts atpakaļ tikai tai lapai (un izcelsmei), kas failu atsūtīja. */
 (function(){
   const okOrigin = o => o===location.origin || o==='https://cadet-tools.github.io' || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
@@ -1343,6 +1343,7 @@ $('#ver').textContent = VERSION; LOG.add('session',{ua:navigator.userAgent.repla
     }, origin); }catch(e){ console.warn('panelis', e); }
   });
   if(window.opener){ try{ window.opener.postMessage({type:'cheaker:ready', version:'2.5'}, '*'); }catch(e){} }
+  if(window.parent && window.parent!==window){ try{ window.parent.postMessage({type:'cheaker:ready', version:'2.5', embedded:true}, '*'); }catch(e){} document.documentElement.classList.add('embedded'); }
 })();
 
 // testiem
