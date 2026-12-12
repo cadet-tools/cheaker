@@ -511,3 +511,14 @@ button.dangerish:not(:disabled):hover{background:color-mix(in srgb,var(--high) 1
 body.loading-files #drop,body.loading-files #btn-folder{opacity:.55;pointer-events:none}
 @media print{.progress,.drop-row{display:none!important}}
 .kind .fpath{display:inline-flex;align-items:center;gap:4px;color:var(--accent)}
+
+/* plats ekrāns: izmanto pieejamo platumu, tabula bez sānu ritināšanas */
+@media (min-width:1500px){ .wrap{max-width:min(94vw,1900px)} .workspace{grid-template-columns:320px minmax(0,1fr)} }
+@media (min-width:2200px){ .wrap{max-width:min(92vw,2300px)} }
+#sumtable{table-layout:auto}
+#sumtable td{overflow-wrap:anywhere;word-break:normal}
+#sumtable td:nth-child(2){min-width:180px;max-width:360px;font-weight:600}
+#sumtable td:nth-child(3),#sumtable td:nth-child(4),#sumtable td:nth-child(8),#sumtable td:nth-child(9){white-space:nowrap;overflow-wrap:normal}
+#sumtable td:nth-child(5){min-width:160px}
+#sumtable td:nth-child(6),#sumtable td:nth-child(7){max-width:200px}
+@media (max-width:1499px){ #sumtable th,#sumtable td{padding:7px 8px} #sumtable td:nth-child(2){min-width:140px} #sumtable td:nth-child(5){min-width:120px} #sumtable td:nth-child(6),#sumtable td:nth-child(7){max-width:140px} #sumtable th{letter-spacing:0;font-size:11.5px} }
