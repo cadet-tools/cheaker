@@ -72,7 +72,7 @@ function humanEvidence(r, st){
   const tt = parseInt(f.totalTime,10);
   if(tt>0){ const per = slides ? tt/slides : tt;
     if((slides && per>=6) || (!slides && tt>=45)) ev.push(['Ilgs rediģēšanas laiks', `${tt>=120?(tt/60).toFixed(1)+' h':tt+' min'}${slides?` (${per.toFixed(0)} min uz slaidu)`:''} — fails ilgi strādāts Office programmā.`]); }
-  const rev = parseInt((r.meta.find(m=>m[1]==='Revīzija')||[])[2],10); if(rev>=10) ev.push(['Daudz saglabāšanas reižu', `revīzija ${rev} — darbs saglabāts daudzas reizes.`]);
+  const rev = parseInt((r.meta.find(m=>m[1]==='Revīzija')||[])[2],10); if(rev>=10 && tt>0) ev.push(['Daudz saglabāšanas reižu', `revīzija ${rev} — darbs saglabāts daudzas reizes.`]);
   const rsid = parseInt((r.meta.find(m=>/rsid/.test(m[1]))||[])[2],10); if(rsid>=10) ev.push(['Daudz Word rediģēšanas sesiju', `${rsid} sesijas — teksts rakstīts pakāpeniski.`]);
   const notes = r.units.filter(u=>u.notes && /\b(es|mans|mana|manuprāt|izstrādāju|novēroju|veidoju|uzskatu)\b/i.test(u.notes)).length;
   if(notes>=3) ev.push(['Runātāja piezīmes pirmajā personā', `${notes} slaidos — autors sagatavojis savu runu.`]);
@@ -83,7 +83,7 @@ function humanEvidence(r, st){
 /* ---------- Jautājumi sarunai ---------- */
 function pickSentences(r){
   const out=[];
-  r.units.forEach(u=>{ for(const t of [u.text||'', u.notes||'']){ splitSentences(t.replace(/https?:\/\/\S+/g,'')).forEach(s=>out.push({s, where:u.label})); } });
+  r.units.forEach(u=>{ for(const t of [u.text||'', u.notes||'']){ splitSentences(t.replace(/https?:\/\/\S+/g,'')).filter(s=>!/wikimedia|commons|cc[ -]by|cc0|licen[cz]|foto:|attēls:|avots:|public domain|©/i.test(s)).forEach(s=>out.push({s, where:u.label})); } });
   return out;
 }
 function scoreHard(s){
@@ -95,16 +95,13 @@ function scoreHard(s){
 }
 const short = (s,n=26) => { const w=s.split(/\s+/); return w.length>n ? w.slice(0,n).join(' ')+' …' : s; };
 
-function buildQuestions(r){
-  const L=[]; const sents = pickSentences(r);
+function buildQuestionGroups(r){
+  const sents = pickSentences(r);
   const f = r.facts||{};
-  L.push(`JAUTĀJUMI SARUNAI — ${r.name}`,'');
   // A. tapšana
-  L.push('A. Darba tapšana');
   const A=['Pastāsti, kā tu veidoji šo darbu — no kā sāki un cik ilgi strādāji?','Kurā programmā to taisīji? Parādi, kur fails glabājas (Canva/Drive/dators).','Kādus avotus izmantoji? Kurš bija visnoderīgākais un kāpēc?','Vai izmantoji AI rīkus (ChatGPT, Gemini, Copilot u.c.)? Ja jā — kam tieši un kā pārbaudīji rezultātu?'];
   if(f.creator && f.lastBy && f.creator!==f.lastBy) A.push(`Failā kā autors norādīts „${f.creator}”, saglabāja „${f.lastBy}”. Kas tie ir?`);
   else if(f.creator && !/^(user|lietotājs|admin|)$/i.test(String(f.creator).trim())) A.push(`Failā kā autors norādīts „${f.creator}”. Kas tas ir?`);
-  A.forEach((q,i)=>L.push(`${i+1}. ${q}`));
   // B. pazīmes
   const B=[];
   const has = re => r.signals.find(s=>re.test(s.t));
@@ -120,7 +117,6 @@ function buildQuestions(r){
   if(has(/Krievu UI/)) B.push('Tekstā ir „Маркер списка” vai līdzīgs tehnisks teksts. No kurienes tu kopēji tekstu?');
   if(has(/share\.google/)) B.push('Avoti norādīti kā share.google saites. Atver vienu un parādi, kas tur ir.');
   if(r.style && r.style.index>=40) B.push('Teksts ir ļoti “gluds” un vienveidīgs. Izvēlies vienu slaidu un pastāsti to vienkāršiem vārdiem, kā draugam.');
-  if(B.length){ L.push('','B. Par atrastajām pazīmēm'); B.forEach((q,i)=>L.push(`${i+1}. ${q}`)); }
   // C. saturs
   const hard = sents.map(x=>({...x, sc:scoreHard(x.s)})).filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc);
   const usedW = new Set(); const C=[];
@@ -133,18 +129,29 @@ function buildQuestions(r){
   const dense = r.units.filter(u=>(u.text||'').trim()).map(u=>({l:u.label, w:words(u.text)})).sort((a,b)=>b.w-a.w)[0];
   if(dense && dense.w>30) C.push(`Izstāsti „${dense.l}” saturu, neskatoties ekrānā.`);
   C.push('Nosauc vienu faktu par šo tēmu, kura NAV tavā darbā.');
-  L.push('','C. Par saturu'); C.forEach((q,i)=>L.push(`${i+1}. ${q}`));
   // D. faktu pārbaude ar atbildēm
   const D=[]; const seen=new Set();
   const factS = sents.filter(({s,where})=>where!=='Slaids 1' && where!=='Lappuse 1' && !/\d{1,2}\.\d{1,2}\.\d{4}|EK\s?2\d|KD\s?2\d|EP\s?2\d/.test(s));
   for(const {s,where} of factS){ if(D.length>=3) break;
     const m = s.match(/\b(1[0-9]{3}|20[0-2][0-9])\.?\s*(gad|g\.)/) || s.match(/\b(1[0-9]{3}|20[0-2][0-9])\b/);
     if(!m || seen.has(m[1]) || s.split(/\s+/).length<6 || s.split(/\s+/).length>40) continue; seen.add(m[1]);
-    D.push(`Kurā gadā? (${where}) „${short(s.replace(m[1],'____'),30)}”   [atbilde: ${m[1]}]`); }
+    D.push({q:`Kurā gadā? (${where}) „${short(s.replace(m[1],'____'),30)}”`, a:m[1]}); }
   const num = factS.find(({s})=>/\b\d{2,6}\b/.test(s.replace(/\b(1[0-9]{3}|20[0-2][0-9])\b/g,'')) && s.split(/\s+/).length<35);
-  if(num && D.length<4){ const m=num.s.replace(/\b(1[0-9]{3}|20[0-2][0-9])\b/g,'Y').match(/\b(\d{2,6})\b/); if(m) D.push(`Cik? (${num.where}) „${short(num.s.replace(m[1],'____'),30)}”   [atbilde: ${m[1]}]`); }
-  if(D.length){ L.push('','D. Faktu pārbaude — atbilde kvadrātiekavās ir tikai instruktoram (izdzēs pirms nosūtīšanas!)'); D.forEach((q,i)=>L.push(`${i+1}. ${q}`)); }
-  L.push('','KĀ VĒRTĒT: atbild uzreiz ar saviem vārdiem un zina vairāk par slaidu = patstāvīgs darbs; lasa no ekrāna vai nevar paskaidrot savus teikumus/vārdus = saturs nav paša. Viena nezināšana ≠ krāpšanās (uztraukums) — skaties kopainu.');
+  if(num && D.length<4){ const m=num.s.replace(/\b(1[0-9]{3}|20[0-2][0-9])\b/g,'Y').match(/\b(\d{2,6})\b/); if(m) D.push({q:`Cik? (${num.where}) „${short(num.s.replace(m[1],'____'),30)}”`, a:m[1]}); }
+  const G = (id,title,hint,arr)=>({id,title,hint,items:arr.map(x=>typeof x==='string'?{q:x}:x)});
+  return [
+    G('A','Darba tapšana','Kā darbs radās — programmas, avoti, AI izmantošana.',A),
+    G('B','Par atrastajām pazīmēm','Konkrētas pēdas, ko rīks atrada šajā darbā.',B),
+    G('C','Par saturu','No paša darba — vai autors saprot savus teikumus un vārdus.',C),
+    G('D','Faktu pārbaude','Atbilde redzama tikai tev; kopējot tā netiek iekļauta.',D),
+  ];
+}
+function questionsText(r, withAnswers){
+  const g = qGroupsFor(r); const L=[`JAUTĀJUMI SARUNAI — ${r.name}`];
+  for(const grp of g){ if(!grp.items.length) continue; L.push('', `${grp.id}. ${grp.title}`);
+    grp.items.forEach((it,i)=>L.push(`${i+1}. ${it.q}${withAnswers&&it.a?`   [atbilde: ${it.a}]`:''}${it.st==='ok'?'   ✓':it.st==='bad'?'   ✗':''}`)); }
   return L.join('\n');
 }
-function qFor(r){ if(!r.qEdited) r.q = buildQuestions(r); return r.q; }
+function qGroupsFor(r){ if(!r.qGroups) r.qGroups = buildQuestionGroups(r); return r.qGroups; }
+function qFor(r){ return questionsText(r, true); }
+function qStats(r){ let ok=0,bad=0,n=0; for(const g of qGroupsFor(r)) for(const it of g.items){ n++; if(it.st==='ok') ok++; else if(it.st==='bad') bad++; } return {ok,bad,n}; }

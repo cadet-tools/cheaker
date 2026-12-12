@@ -19,7 +19,7 @@ Izstrādātājs: **[CADET.LV](https://cadet.lv)**
 ## Galvenās iespējas
 
 - **Sānu navigators** — visi darbi ar krāsu pēc līmeņa; atverot darbu, iepriekšējais aizveras un tiek atzīmēts ✓ “skatīts”; meklēšana, filtrs, taustiņi N/P/Esc
-- **❓ Jautājumi sarunai** — automātiski no darba satura: tapšana, atrastās pazīmes, sarežģītākie teikumi un vārdi, faktu pārbaude ar atbildēm instruktoram
+- **❓ Jautājumi sarunai** — blokos (A tapšana, B pazīmes, C saturs, D faktu pārbaude ar atbildēm); atzīmes ✓/✗ sarunas laikā, labošana, dzēšana, savi jautājumi; automātiski no darba satura: tapšana, atrastās pazīmes, sarežģītākie teikumi un vārdi, faktu pārbaude ar atbildēm instruktoram
 - **📊 Satura un stila analīze** — stila indekss 0–100 ar redzamiem rādītājiem (“Jēdziens: skaidrojums” rindas, teikumu vienveidība, AI frāzes, uzskaitījumi, domuzīmes, pēdiņas, cilvēka rakstības kļūdas)
 - **Patstāvīga darba pazīmes** — ilgs rediģēšanas laiks, revīzijas, Word sesijas, piezīmes 1. personā (samazina punktus, lai neapvainotu godīgus)
 - **Kopīgs Canva dizains** starp vairākiem darbiem (dizaina ID)
@@ -34,7 +34,7 @@ Izstrādātājs: **[CADET.LV](https://cadet.lv)**
 - Līdzības starp vairākiem failiem (kopīgs teksts, autors, sagatave)
 - **Saglabāšana pārlūkā** (pēc izvēles, IndexedDB) — rezultāti un ziņas pieejami arī vēlāk
 - **Dzēšana** ar apstiprinājumu katram failam vai visiem
-- **Ziņa izglītojamajam** — rediģējams skaidrojums vienkāršā valodā ar atrastajām pazīmēm, gatavs kopēšanai
+- **📨 Kopsavilkums izglītojamajam** — gatavs nosūtīšanai ar vienu klikšķi: rezultāts, atrastās pazīmes, labais, sarunas rezultāts (no ✓/✗ atzīmēm), rediģējams
 
 > Pazīmes nav pierādījums. Rīks palīdz atrast, ko pajautāt autoram.
 
