@@ -561,9 +561,9 @@ function renderAll(){
   const has = results.length>0;
   ['#btn-json','#btn-print','#btn-clear'].forEach(s=>$(s).disabled=!has);
   $('#summary').hidden=!has;
-  $('#sumtable').innerHTML = '<tr><th>Fails</th><th>Tips</th><th>AI pazīmes</th><th>Galvenā pazīme</th><th>Autors</th><th>Lietotne</th><th>Izveidots</th><th>Rediģ. laiks</th></tr>' +
+  $('#sumtable').innerHTML = '<tr><th>Fails</th><th>Tips</th><th>AI pazīmes</th><th>Galvenā pazīme</th><th>Autors</th><th>Lietotne</th><th>Izveidots</th><th>Rediģ. laiks</th><th></th></tr>' +
     results.map(r=>{ const f=r.facts||{}; const top=r.signals.find(s=>s.lvl!=='info')||r.signals[0];
-      return `<tr data-i="${r.idx}" data-l="${r.level}"${filter!=='all'&&r.level!==filter?' hidden':''}><td>${esc(r.name.length>60?r.name.slice(0,57)+'…':r.name)}</td><td>${esc(r.kind)}</td><td><span class="badge ${r.level}">${r.level==='NAV'?'—':r.level}</span></td><td>${top?esc(top.t):'—'}</td><td>${esc(f.creator||'')}${f.lastBy&&f.lastBy!==f.creator?' → '+esc(f.lastBy):''}</td><td>${esc(f.app||'')}</td><td>${f.created?esc(fmtDate(f.created)):''}</td><td>${f.totalTime!=null&&f.totalTime!==undefined?esc(f.totalTime)+' min':''}</td></tr>`; }).join('');
+      return `<tr data-i="${r.idx}" data-l="${r.level}"${filter!=='all'&&r.level!==filter?' hidden':''}><td>${esc(r.name.length>60?r.name.slice(0,57)+'…':r.name)}</td><td>${esc(r.kind)}</td><td><span class="badge ${r.level}">${r.level==='NAV'?'—':r.level}</span></td><td>${top?esc(top.t):'—'}</td><td>${esc(f.creator||'')}${f.lastBy&&f.lastBy!==f.creator?' → '+esc(f.lastBy):''}</td><td>${esc(f.app||'')}</td><td>${f.created?esc(fmtDate(f.created)):''}</td><td>${f.totalTime!=null&&f.totalTime!==undefined?esc(f.totalTime)+' min':''}</td><td><button class="del icon-del" data-i="${r.idx}" title="Dzēst šo failu no saraksta" aria-label="Dzēst">🗑</button></td></tr>`; }).join('');
   const sim = similarity(); $('#similar').hidden = !sim; $('#simbody').innerHTML = sim;
   $('#results').innerHTML = results.filter(r=>filter==='all'||r.level===filter).map(renderCard).join('');
   $('#empty').hidden = has;
@@ -644,7 +644,7 @@ function renderCard(r){
   const extraLinks = (r.open?`<a href="${esc(r.open)}" target="_blank" rel="noopener noreferrer">Atvērt saiti ↗</a> `:'') + (r.download?`<a href="${esc(r.download)}" target="_blank" rel="noopener noreferrer">Lejupielādēt oriģinālu ↗</a> · <a href="${esc(r.pdf)}" target="_blank" rel="noopener noreferrer">Lejupielādēt PDF ↗</a>`:'');
   return `<article class="card ${r.level}" id="card${r.idx}">
     <div class="card-hd"><div><h3>${esc(r.name)}</h3><div class="kind">${esc(r.kind)}${r.size?' · '+fmtSize(r.size):''}</div></div>
-      <div class="verdict"><span class="badge ${r.level}">${r.isLink?'SAITE':'AI pazīmes: '+r.level}</span><div class="score">punkti ${r.score} · augstas ${counts('high')} · vidējas ${counts('med')} · zemas ${counts('low')}</div></div></div>
+      <div class="verdict"><button class="del del-card" data-i="${r.idx}" title="Dzēst šo failu no saraksta">🗑 Dzēst</button> <span class="badge ${r.level}">${r.isLink?'SAITE':'AI pazīmes: '+r.level}</span><div class="score">punkti ${r.score} · augstas ${counts('high')} · vidējas ${counts('med')} · zemas ${counts('low')}</div></div></div>
     <div class="keyfacts">${f.creator?`<span><b>Autors:</b> ${esc(f.creator)}</span>`:''}${f.lastBy?`<span><b>Saglabāja:</b> ${esc(f.lastBy)}</span>`:''}${f.app?`<span><b>Lietotne:</b> ${esc(f.app)}</span>`:''}${f.created?`<span><b>Izveidots:</b> ${esc(fmtDate(f.created))}</span>`:''}${f.modified?`<span><b>Mainīts:</b> ${esc(fmtDate(f.modified))}</span>`:''}${f.totalTime!=null?`<span><b>Rediģēts:</b> ${esc(f.totalTime)} min</span>`:''}${extraLinks?`<span>${extraLinks}</span>`:''}</div>
     ${r.notes.map(n=>`<p class="hint">⚠ ${esc(n)}</p>`).join('')}
     <details open><summary>AI un kopēšanas pazīmes <span class="cnt">(${r.signals.length})</span></summary>${sigHtml}</details>
@@ -670,15 +670,35 @@ drop.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.prevent
 input.addEventListener('change',()=>{ handleFiles(input.files); input.value=''; });
 document.addEventListener('paste',e=>{ if(e.target.tagName==='INPUT') return; const fs=e.clipboardData&&e.clipboardData.files; if(fs&&fs.length) handleFiles(fs); });
 $('#linkform').addEventListener('submit',e=>{ e.preventDefault(); const v=$('#link').value.trim(); if(!v) return; const r=analyzeLink(v); verdict(r); r.idx=results.length; results.push(r); $('#link').value=''; renderAll(); const c=document.getElementById('card'+r.idx); if(c) c.scrollIntoView({behavior:'smooth'}); });
-$('#btn-clear').addEventListener('click',()=>{ results.length=0; renderAll(); $('#status').textContent=''; });
+$('#btn-clear').addEventListener('click', async ()=>{ if(!results.length) return;
+  const edited = results.filter(r=>r.msgEdited).length;
+  if(!await confirmBox('Dzēst visus rezultātus?', `No saraksta tiks ${pl(results.length,'noņemts','noņemti')} ${results.length} ${pl(results.length,'fails','faili')}${edited?` un ${edited} ${pl(edited,'rediģēta ziņa','rediģētas ziņas')}`:''}. Faili tavā datorā netiek mainīti.`, 'Dzēst visus')) return;
+  results.forEach(freeUrls); results.length=0; renderAll(); $('#status').textContent='Saraksts ir tukšs.'; });
 $('#btn-print').addEventListener('click',()=>{ document.querySelectorAll('#results details').forEach(d=>d.open=true); window.print(); });
 $('#btn-json').addEventListener('click',()=>{
   const data = results.map(r=>({name:r.name,size:r.size,kind:r.kind,level:r.level,score:r.score,facts:r.facts,signals:r.signals.map(s=>({level:s.lvl,title:s.t,detail:s.d.replace(/<[^>]+>/g,''),evidence:s.ev.replace(/<[^>]+>/g,'')})),metadata:r.meta.map(([s,k,v])=>({section:s,key:k,value:v})),links:r.links,zip:r.zip,hashes:r.hashes,content:r.units.map(u=>({label:u.label,text:u.text,notes:u.notes||''})),notes:r.notes,message:r.isLink?'':msgFor(r)}));
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify({tool:'Failu pārbaude',generated:new Date().toISOString(),files:data},null,2)],{type:'application/json'})); a.download='failu-parbaude-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
 });
 
+/* ---------------- Dzēšana ar apstiprinājumu ---------------- */
+function confirmBox(title, text, okLabel){
+  const d=$('#confirm'); $('#cf-title').textContent=title; $('#cf-text').textContent=text; d.querySelector('.danger').textContent=okLabel||'Dzēst';
+  return new Promise(res=>{ d.returnValue=''; d.addEventListener('close',()=>res(d.returnValue==='ok'),{once:true}); d.showModal(); });
+}
+function freeUrls(r){ (r.media||[]).forEach(m=>m.url&&URL.revokeObjectURL(m.url)); if(r.thumb&&String(r.thumb).startsWith('blob:')) URL.revokeObjectURL(r.thumb); }
+const pl=(n,a,b)=>(n%10===1&&n%100!==11)?a:b;
+function reindex(){ results.forEach((r,i)=>r.idx=i); }
+async function deleteOne(i){
+  const r=results[i]; if(!r) return;
+  const ok = await confirmBox('Dzēst failu no saraksta?', `“${r.name}” tiks noņemts no pārbaudes rezultātiem${r.msgEdited?', arī tava rediģētā ziņa izglītojamajam':''}. Fails tavā datorā netiek mainīts.`);
+  if(!ok) return;
+  freeUrls(r); results.splice(i,1); reindex(); renderAll();
+  $('#status').textContent = results.length ? `Dzēsts. Sarakstā ${results.length} ${pl(results.length,'fails','faili')}.` : 'Saraksts ir tukšs.';
+}
+document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
+
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '1.1.0 · 2026-12-12';
+const VERSION = '1.2.0 · 2026-12-12';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {

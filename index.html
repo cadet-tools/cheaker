@@ -269,6 +269,15 @@
   </div>
 </footer>
 
+<dialog id="confirm" aria-labelledby="cf-title">
+  <form method="dialog">
+    <div class="cf-icon">🗑</div>
+    <h3 id="cf-title">Dzēst?</h3>
+    <p id="cf-text"></p>
+    <div class="cf-actions"><button value="cancel" autofocus>Atcelt</button><button value="ok" class="danger">Dzēst</button></div>
+  </form>
+</dialog>
+
 <script src="lib/jszip.min.js"></script>
 <script src="lib/exifr.full.umd.js"></script>
 <script src="lib/xlsx.full.min.js"></script>

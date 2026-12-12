@@ -162,6 +162,22 @@ textarea.msg:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px 
 .sign{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin-left:auto}
 .sign input{padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit;width:190px}
 
+/* ---------- Dzēšana ---------- */
+button.danger{background:var(--high);border-color:var(--high);color:#fff;font-weight:600}
+[data-theme="dark"] button.danger{color:#0b1020}
+button.del{color:var(--mute)}
+button.del:hover{color:var(--high);border-color:var(--high)}
+.icon-del{padding:4px 8px;font-size:14px;line-height:1}
+.del-card{padding:3px 10px;font-size:12.5px;margin-right:6px;vertical-align:middle}
+dialog#confirm{border:1px solid var(--line);border-radius:16px;padding:22px 24px;max-width:420px;width:calc(100% - 40px);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog#confirm::backdrop{background:rgba(10,14,22,.55);backdrop-filter:blur(3px)}
+dialog#confirm[open]{animation:pop .18s ease}
+@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+dialog#confirm h3{margin:6px 0 6px;font-size:18px}
+dialog#confirm p{margin:0;color:var(--mute);word-break:break-word}
+.cf-icon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--high) 15%,var(--card));font-size:20px}
+.cf-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+
 /* ---------- Dokumentu lapas ---------- */
 .doc{max-width:860px;margin:28px auto 10px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:26px 32px;box-shadow:var(--shadow)}
 .doc h1{margin:0 0 8px;font-size:28px}
@@ -197,7 +213,7 @@ textarea.msg:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px 
   .ico-lens{transform:translate(34px,36px)}
 }
 @media print{
-  .msg-actions,.sign,#splash,.top,.drop,.linkform,.actions,.filters,.foot,.empty,#tab-instrukcija,#tab-par,#tab-privatums,.hero p{display:none!important}
+  button.del,.msg-actions,.sign,#splash,.top,.drop,.linkform,.actions,.filters,.foot,.empty,#tab-instrukcija,#tab-par,#tab-privatums,.hero p{display:none!important}
   body{background:#fff;color:#000}
   .card,.tablewrap{box-shadow:none;break-inside:avoid-page}
   details>summary::before{display:none}
