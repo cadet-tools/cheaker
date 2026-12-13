@@ -42,7 +42,10 @@
       // atver rezultāta kartīti uzreiz
       setTimeout(() => { const hd = document.querySelector('article.card:last-of-type .card-hd') || [...document.querySelectorAll('article.card .card-hd')].pop(); const card = hd && hd.closest('article.card'); if (hd && card && !card.classList.contains('open')) hd.click(); if (card) card.scrollIntoView({ block: 'start' }); }, 150);
       say(name + ' · pārbaudīts ' + new Date().toLocaleTimeString('lv-LV', { hour: '2-digit', minute: '2-digit' }));
-    } catch (e) { say('Kļūda: ' + e.message); }
+    } catch (e) {
+      const m = String(e.message || '');
+      say(/permission/i.test(m) ? 'Vecs CHEAKER pievienojuma fails — lejupielādē jauno cheaker-office.xml (Instrukcija), aizvieto to mapē un pārstartē programmu.' : 'Kļūda: ' + m);
+    }
     btn.disabled = false;
   }
   btn.addEventListener('click', run);
