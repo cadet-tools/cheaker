@@ -43,9 +43,20 @@
       const file = await getFile();
       if (typeof results !== 'undefined') results.length = 0; // panelī — tikai šis fails
       await handleFiles([file]);
-      // Office kopijā mainās rediģēšanas laiks, revīzija, saglabātājs, datumi un ZIP struktūra — šīs pazīmes panelī nevērtē, lai līmenis būtu stabils
-      try { const r = results[results.length - 1]; const VOL = /Rediģēšanas laiks|Ilgs rediģēšanas|saglabāšanas reiž|revīzij|Izveidoja un saglabāja dažādi|Unix sistēmā|Nav saglabāts PowerPoint|ZIP|vienā sekundē|Starp izveidi/i;
-        if (r && r.signals) { const drop = r.signals.filter(s => VOL.test(s.t.replace(/<[^>]+>/g, ''))); if (drop.length) { r.signals = r.signals.filter(s => !drop.includes(s)); (r.notes = r.notes || []).push('Office panelī netiek vērtēts (programma to pārraksta): ' + drop.map(s => s.t.replace(/<[^>]+>/g, '')).join('; ') + '. Pilnam vērtējumam — “Pārbaudīt oriģinālo failu”.'); if (typeof verdict === 'function') verdict(r); if (typeof renderAll === 'function') renderAll(); } } } catch (e) { console.warn(e); }
+      // Office kopijā PowerPoint/Word katru reizi pieskaita savu rediģēšanas laiku, revīziju u.c. Lai līmenis nemainītos,
+      // šīs pazīmes ņem no PIRMĀS pārbaudes (tā ir vistuvāk oriģinālam) un glabā šajā datorā.
+      try { const r = results[results.length - 1]; const VOL = /Rediģēšanas laiks|Ilgs rediģēšanas|saglabāšanas reiž|Izveidoja un saglabāja dažādi|Unix sistēmā|Nav saglabāts PowerPoint|vienā sekundē/i;
+        if (r && r.signals) {
+          const created = (r.meta.find(m => m[1] === 'Izveidots') || [])[2] || '', key = 'ck-first:' + name + '|' + created;
+          const plain = s => String(s.t).replace(/<[^>]+>/g, '');
+          let first = null; try { first = JSON.parse(localStorage.getItem(key)); } catch (e) { }
+          if (!first) { first = { at: Date.now(), sig: r.signals.filter(s => VOL.test(plain(s))) }; try { localStorage.setItem(key, JSON.stringify(first)); } catch (e) { } }
+          else {
+            r.signals = r.signals.filter(s => !VOL.test(plain(s))).concat(first.sig);
+            (r.notes = r.notes || []).push('Rediģēšanas laika un saglabāšanas pazīmes ņemtas no pirmās pārbaudes šajā datorā (' + new Date(first.at).toLocaleString('lv-LV') + '), jo PowerPoint/Word tās katru reizi pārraksta. Pilnam vērtējumam — “Pārbaudīt oriģinālo failu”.');
+            if (typeof verdict === 'function') verdict(r); if (typeof renderAll === 'function') renderAll();
+          }
+        } } catch (e) { console.warn(e); }
       setTimeout(buildNav, 400);
       // atzīmē laukus, kurus pārrakstīja pati Office programma
       try { const r = results[results.length - 1], now = Date.now(); if (r && r.meta) r.meta.forEach(row => { if (/^(Mainīts|Pēdējais saglabāja)$/.test(row[1])) { const d = Date.parse(String(row[2]).match(/\((\d{4}-[^)]+)\)/)?.[1] || ''); if (row[1] === 'Pēdējais saglabāja' || (d && Math.abs(now - d) < 15 * 60000)) row[2] = row[2] + ' — iespējams, pārrakstīja Office panelis'; } }); } catch (e) { }
