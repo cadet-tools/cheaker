@@ -74,7 +74,7 @@
   }
   btn.addEventListener('click', run);
   // Ātrā navigācija pa rezultāta sadaļām — nav jāritina viss panelis
-  const NAV = [[/AI pēdas/, 'Pazīmes'], [/Slēptie elementi/, 'Slēptie'], [/Avoti un atsauces/, 'Avoti'], [/^\s*Fonti/, 'Fonti'], [/Kā saturs ievietots/, 'Izcelsme'], [/Jautājumi sarunai/, 'Jautājumi'], [/AI vērtējums/, 'AI vērtējums'], [/Valoda un loģika/, 'Valoda'], [/Satura un stila/, 'Stils'], [/Akadēmiskā darba/, 'Atsauces'], [/Kopsavilkums izglītojamajam/, 'Kopsavilkums'], [/Metadati/, 'Metadati'], [/Saturs — teksts/, 'Teksts'], [/Attēli un mediji/, 'Attēli'], [/Tehniskā/, 'Tehniskā']];
+  const NAV = [[/AI pēdas/, 'Pazīmes'], [/Slēptie elementi/, 'Slēptie'], [/Avoti un atsauces/, 'Avoti'], [/^\s*Fonti/, 'Fonti'], [/Kā saturs ievietots/, 'Izcelsme'], [/Rakstīšanas vēsture/, 'Vēsture'], [/Jautājumi aizstāvēšanai/, 'Jautājumi'], [/Jautājumi sarunai/, 'Jautājumi'], [/AI vērtējums/, 'AI vērtējums'], [/Valoda un loģika/, 'Valoda'], [/Satura un stila/, 'Stils'], [/Akadēmiskā darba/, 'Atsauces'], [/Kopsavilkums izglītojamajam/, 'Kopsavilkums'], [/Metadati/, 'Metadati'], [/Saturs — teksts/, 'Teksts'], [/Attēli un mediji/, 'Attēli'], [/Tehniskā/, 'Tehniskā']];
   function buildNav() {
     const card = [...document.querySelectorAll('article.card')].pop(); if (!card) return;
     let nav = document.querySelector('.office-nav'); if (!nav) { nav = document.createElement('div'); nav.className = 'office-nav'; (document.querySelector('.office-warn') || bar).after(nav); }

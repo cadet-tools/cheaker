@@ -14,7 +14,7 @@
     if(!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', t); })();
 </script>
-<link rel="stylesheet" href="style.css?v=2.19.2">
+<link rel="stylesheet" href="style.css?v=2.20.0">
 </head>
 <body>
 
@@ -157,7 +157,8 @@
       <p class="navhint">N — nākamais · P — iepriekšējais · Esc — aizvērt · Shift+klikšķis uz rūtiņas — atzīmēt diapazonu</p>
     </aside>
     <div class="wsmain">
-      <details id="summary" class="panel"><summary>Kopsavilkuma tabula <span id="sumcount" class="cnt"></span></summary>
+      <details id="summary" class="panel"><summary>Klases skats <span id="sumcount" class="cnt"></span></summary>
+        <div class="cls-acts"><button type="button" class="rc-btn" id="clsCsv">Eksportēt tabulu (CSV)</button><span class="hint">Klikšķis uz rindas atver darbu.</span></div>
         <div class="tablewrap"><table id="sumtable"></table></div></details>
       <details id="similar" class="panel" hidden><summary>Līdzības starp failiem</summary>
         <p class="hint">Vienādi metadati, viens Canva dizains vai liela teksta pārklāšanās var nozīmēt kopīgu avotu, kopīgu sagatavi vai norakstīšanu.</p>
@@ -306,6 +307,7 @@
       <div><b>Nekas netiek augšupielādēts</b><span>Faili tiek apstrādāti tikai tavā pārlūkā, ierīces atmiņā.</span></div>
       <div><b>Saglabāšana — tikai pēc izvēles</b><span>Pēc noklusējuma, aizverot lapu, rezultāti pazūd. Ja ieslēdz “Saglabāt pārlūkā”, tie paliek tikai tavā pārlūkā.</span></div>
       <div><b>Darbu arhīvs — tikai šajā pārlūkā</b><span>Plaģiāta salīdzināšanai glabājas faila nosaukums, datums, grupa un teksta nospiedums (jaucējkodi, no kuriem tekstu atjaunot nevar). Izslēdzams un dzēšams izvēlnē ☰ → Darbu arhīvs.</span></div>
+      <div><b>Avotu esamības pārbaude — tikai pēc pogas</b><span>“Pārbaudīt, vai avoti eksistē” nosūta Crossref un OpenAlex tikai literatūras saraksta ierakstus, nevis darba tekstu.</span></div>
       <div><b>Avota analīze — tikai pēc pogas</b><span>“Analizēt avotu” nosūta Wikipedia/Wikimedia tikai raksta vai attēla nosaukumu, nevis darba saturu.</span></div>
       <div><b>Nav sīkdatņu un izsekošanas</b><span>Nav analītikas, reklāmu, kontu vai ārējo skriptu.</span></div>
     </div>
@@ -381,20 +383,22 @@
   </form>
 </dialog>
 
-<script src="lib/jszip.min.js?v=2.19.2"></script>
-<script src="lib/exifr.full.umd.js?v=2.19.2"></script>
-<script src="lib/xlsx.full.min.js?v=2.19.2"></script>
-<script src="analysis.js?v=2.19.2"></script>
-<script src="textlab.js?v=2.19.2"></script>
-<script src="academic.js?v=2.19.2"></script>
-<script src="app.js?v=2.19.2"></script>
-<script src="aieval.js?v=2.19.2"></script>
-<script src="viewer.js?v=2.19.2"></script>
-<script src="office.js?v=2.19.2"></script>
-<script src="office-guide.js?v=2.19.2"></script>
-<script src="menu.js?v=2.19.2"></script>
-<script src="mark.js?v=2.19.2"></script>
-<script src="sources.js?v=2.19.2"></script>
-<script src="archive.js?v=2.19.2"></script>
+<script src="lib/jszip.min.js?v=2.20.0"></script>
+<script src="lib/exifr.full.umd.js?v=2.20.0"></script>
+<script src="lib/xlsx.full.min.js?v=2.20.0"></script>
+<script src="analysis.js?v=2.20.0"></script>
+<script src="textlab.js?v=2.20.0"></script>
+<script src="academic.js?v=2.20.0"></script>
+<script src="app.js?v=2.20.0"></script>
+<script src="aieval.js?v=2.20.0"></script>
+<script src="viewer.js?v=2.20.0"></script>
+<script src="office.js?v=2.20.0"></script>
+<script src="office-guide.js?v=2.20.0"></script>
+<script src="menu.js?v=2.20.0"></script>
+<script src="mark.js?v=2.20.0"></script>
+<script src="refcheck.js?v=2.20.0"></script>
+<script src="defense.js?v=2.20.0"></script>
+<script src="sources.js?v=2.20.0"></script>
+<script src="archive.js?v=2.20.0"></script>
 </body>
 </html>

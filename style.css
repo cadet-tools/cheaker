@@ -756,3 +756,8 @@ div.ck-menu > button{justify-content:flex-start!important;text-align:left!import
 .arch-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.arch-btns>*{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
 .arch-btns .primary{background:var(--accent);color:#fff;border-color:var(--accent)}.arch-btns .danger{color:#e5484d}
 .arch-btns button.danger,.arch-dlg .arch-btns button.danger{background:transparent!important;color:#e5484d!important;border-color:#e5484d!important}
+.rc-btn{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--ink);cursor:pointer}.rc-btn:disabled{opacity:.6}
+.hist-bars{display:flex;align-items:flex-end;gap:2px;height:70px;margin:8px 0 2px;padding:4px;border:1px solid var(--line);border-radius:8px}
+.hist-bars i{flex:1;background:var(--accent);border-radius:2px 2px 0 0;min-width:2px}.hist-ax{display:flex;justify-content:space-between;font-size:11px;color:var(--mute)}
+.cls-acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 8px}
+#sumtable td .muted{font-size:12px;display:block;line-height:1.3}#sumtable td:nth-child(7){white-space:nowrap}

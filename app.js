@@ -23,7 +23,7 @@ const GENERATORS = [
 // Teksta pazīmes. Katrai: regex, līmenis, nosaukums, skaidrojums
 const TEXT_SIGNALS = [
   { id:'utm-ai', re: /utm_source=(chatgpt\.com|openai|perplexity|copilot|gemini|claude)[^\s"'<>)]*/gi, lvl:'high', t:'Saite ar AI izsekošanas parametru', d:'Saites beigās ir utm_source=chatgpt.com (vai cita AI rīka nosaukums). Šādu parametru pievieno AI, kad tas iesaka avotu — saite kopēta no AI atbildes.' },
-  { id:'utm', re: /\?utm_source(?![=\w]*(chatgpt|openai|perplexity|copilot|gemini|claude))[^\s"'<>)]*/gi, lvl:'med', t:'Saite ar “utm_source” parametru', d:'Bieži apgriezta AI atlieka (…?utm_source=chatgpt.com). Pārbaudi pilno saiti.' },
+  { id:'utm', re: /\?utm_source(?:=(?:c|ch|cha|chat|chatg|chatgp|chatgpt)?)?(?=[\s"'<>)&]|$)/gim, lvl:'med', t:'Saite ar apgrieztu “utm_source” parametru', d:'Saites beigās ir apgriezts “?utm_source” — bieži tā ir AI atlieka (…?utm_source=chatgpt.com), kam nogriezta beigu daļa. Pārbaudi pilno saiti.' },
   { id:'share-google', re: /share\.google\/[\w-]+/gi, lvl:'low', t:'share.google saite', d:'Saīsināta Google kopīgošanas saite — bieži no Google meklētāja AI režīma vai lietotnes. Avots nav redzams.' },
   { id:'md-bold', re: /\*\*[^*\n]{2,80}\*\*/g, lvl:'high', t:'Markdown treknraksts **…**', d:'Zvaigznītes ap vārdiem ir ChatGPT formatējums. Tekstu iekopēja no AI bez pārlasīšanas.' },
   { id:'md-ital', re: /(^|[\s(])\*[“"„A-ZĀ-Ža-zā-ž][^*\n]{1,60}\*(?=[\s,.;:)]|$)/g, lvl:'high', t:'Markdown slīpraksts *…*', d:'Viena zvaigznīte ap vārdu (piem., *“Tēvija”*) — ChatGPT formatējums, iekopēts tieši.' },
@@ -276,6 +276,7 @@ async function analyzeOOXML(r, u8){
   if(M.Words && +M.Words>0 && realWords>0 && Math.abs(+M.Words-realWords)/realWords>0.6) addMeta(r,'Saturs','Piezīme','app.xml vārdu skaits būtiski atšķiras no īstā — teksts mainīts ārpus Office vai metadati no citas versijas','flag');
 
   if(type==='pptx'||type==='docx') await commentScan(r, zip, read);
+  if(type==='docx') { try{ await writingHistory(r, zip, read); }catch(e){ console.warn('vēsture', e); } }
   // --- mediji
   const media = Object.keys(zip.files).filter(p=>/\/media\//.test(p) && !zip.files[p].dir);
   for(const p of media.slice(0,60)){
@@ -636,7 +637,15 @@ async function analyzePDF(r, u8){
   // URL tekstā (Canva PDF saites bieži ir tikai teksts)
   const tot = r.units.map(u=>u.text).join('\n'); (tot.match(/https?:\/\/[^\s)"'<>]+/g)||[]).forEach(u=>{ if(!r.links.some(l=>l.url===u)) r.links.push({url:u, where:'teksts'}); });
   const realWords = words(tot); addMeta(r,'Saturs','Vārdu skaits tekstā', realWords);
-  if(realWords<20 && pdf.numPages>0) r.notes.push('PDF gandrīz nav teksta — iespējams, tas ir skenēts vai teksts pārvērsts attēlos. Teksta pazīmes nevar pārbaudīt.');
+  const ocrKey = r.name+'|'+r.size;
+  if(realWords<20 && pdf.numPages>0 && OCR_TEXT.has(ocrKey)){
+    r.units = OCR_TEXT.get(ocrKey); OCR_TEXT.delete(ocrKey); r.ocr = true;
+    addMeta(r,'Saturs','Teksts iegūts ar OCR', `${r.units.length} lpp. atpazītas no attēla`);
+    r.notes.push('Teksts atpazīts no attēla (OCR). Atpazīšanā var būt kļūdas, tāpēc valodas un stila pazīmes ir mazāk precīzas.');
+  } else if(realWords<20 && pdf.numPages>0){
+    r.ocrable = Math.min(pdf.numPages, OCR_MAX);
+    r.notes.push('PDF gandrīz nav teksta — iespējams, tas ir skenēts vai teksts pārvērsts attēlos. Spied “Atpazīt tekstu (OCR)”, lai nolasītu tekstu no lappušu attēliem.');
+  }
 }
 
 /* ---------------- Attēla fails ---------------- */
@@ -898,9 +907,10 @@ function renderAll(){
   $('#navstats').innerHTML = `${results.length} ${pl(results.length,'fails','faili')} · <span class="t-h">${c('AUGSTA')}</span> · <span class="t-m">${c('VIDĒJA')}</span> · <span class="t-z">${c('ZEMA')}</span> · skatīti ${seen}`;
   $('#navlist').innerHTML = results.map(r=>`<li class="navi ${r.level}${r.visited?' visited':''}${openIdx===r.idx?' active':''}" data-i="${r.idx}"${!navVisible(r)?' hidden':''} title="${esc(r.path||r.name)}">
       <input type="checkbox" class="nsel" data-i="${r.idx}"${r.sel?' checked':''} aria-label="Atzīmēt ${esc(r.name)}"><span class="dot"></span><span class="nm">${esc(r.name)}</span>${r.style&&r.style.index!=null?`<span class="si" title="Stila indekss">${r.style.index}</span>`:''}<span class="chk">${r.visited?I('check'):''}</span></li>`).join('');
-  $('#sumtable').innerHTML = '<tr><th class="selc"><input type="checkbox" class="tsel-all" title="Atzīmēt visus redzamos" aria-label="Atzīmēt visus redzamos"></th><th>Fails</th><th>AI pēdas</th><th>Stils</th><th>Galvenā pazīme</th><th>Autors</th><th>Lietotne</th><th>Rediģ. laiks</th><th></th></tr>' +
+  clsPairs();
+  $('#sumtable').innerHTML = '<tr><th class="selc"><input type="checkbox" class="tsel-all" title="Atzīmēt visus redzamos" aria-label="Atzīmēt visus redzamos"></th><th>Fails</th><th>AI pēdas</th><th>Vārdi</th><th>Līdzīgākais šeit</th><th>Arhīvā</th><th>Rakstīšana</th><th>Stils</th><th>Galvenā pazīme</th><th>Autors</th><th>Lietotne</th><th>Rediģ. laiks</th><th></th></tr>' +
     results.map(r=>{ const f=r.facts||{}; const top=r.signals.find(s=>s.lvl!=='info'&&s.lvl!=='ok')||r.signals.find(s=>s.lvl==='ok')||r.signals[0];
-      return `<tr data-i="${r.idx}" class="${r.visited?'visited':''}${r.sel?' sel':''}"${!navVisible(r)?' hidden':''}><td class="selc"><input type="checkbox" class="nsel" data-i="${r.idx}"${r.sel?' checked':''} aria-label="Atzīmēt"></td><td>${r.visited?'<span class="chk">'+I('check','xs')+'</span> ':''}${esc(r.name.length>55?r.name.slice(0,52)+'…':r.name)}</td><td><span class="badge ${r.level}">${lbl(r.level)}</span></td><td>${r.style&&r.style.index!=null?r.style.index:'—'}</td><td>${top?esc(unhtml(top.t)):'—'}</td><td>${esc(f.creator||'')}${f.lastBy&&f.lastBy!==f.creator?' → '+esc(f.lastBy):''}</td><td>${esc(f.app||'')}</td><td>${f.totalTime!=null&&f.totalTime!==undefined?esc(f.totalTime)+' min':''}</td><td><button class="del icon-del" data-i="${r.idx}" title="Dzēst šo failu no saraksta" aria-label="Dzēst">${I('trash')}</button></td></tr>`; }).join('');
+      return `<tr data-i="${r.idx}" class="${r.visited?'visited':''}${r.sel?' sel':''}"${!navVisible(r)?' hidden':''}><td class="selc"><input type="checkbox" class="nsel" data-i="${r.idx}"${r.sel?' checked':''} aria-label="Atzīmēt"></td><td>${r.visited?'<span class="chk">'+I('check','xs')+'</span> ':''}${esc(r.name.length>55?r.name.slice(0,52)+'…':r.name)}</td><td><span class="badge ${r.level}">${lbl(r.level)}</span></td>${clsCells(r)}<td>${r.style&&r.style.index!=null?r.style.index:'—'}</td><td>${top?esc(unhtml(top.t)):'—'}</td><td>${esc(f.creator||'')}${f.lastBy&&f.lastBy!==f.creator?' → '+esc(f.lastBy):''}</td><td>${esc(f.app||'')}</td><td>${f.totalTime!=null&&f.totalTime!==undefined?esc(f.totalTime)+' min':''}</td><td><button class="del icon-del" data-i="${r.idx}" title="Dzēst šo failu no saraksta" aria-label="Dzēst">${I('trash')}</button></td></tr>`; }).join('');
   $('#sumcount').textContent = `(${results.length})`;
   const sim = similarity(); $('#similar').hidden = !sim; $('#simbody').innerHTML = sim;
   $('#results').innerHTML = results.map(renderCard).join('');
@@ -1197,14 +1207,17 @@ function renderCard(r){
       ${r.isLink?'':`<div class="quick"><button class="view-open accent" data-i="${r.idx}" title="Atvērt darbu ar iezīmētām analizētajām vietām">${I('eye')} Skatīt darbu ar iezīmēm</button><button class="primary quick-copy" data-i="${r.idx}">${I('send')} Kopēt kopsavilkumu izglītojamajam</button><button class="quick-open" data-i="${r.idx}">${I('edit')} Skatīt / labot kopsavilkumu</button></div>`}
       <div class="score">punkti ${r.score} · augstas ${counts('high')} · vidējas ${counts('med')} · zemas ${counts('low')} · patstāvīga darba ${counts('ok')}</div>
       ${r.notes.map(n=>`<p class="hint">${I('alert','il')} ${esc(n)}</p>`).join('')}
+      ${r.ocrable?`<div class="ocr-box"><button type="button" class="rc-btn ocr-run">Atpazīt tekstu (OCR)</button> <span class="hint ocr-st">${r.ocrable} lpp. · latviešu un angļu valoda · notiek tikai šajā pārlūkā</span></div>`:''}
       ${window.archHtml?archHtml(r):''}
       ${hiddenHtml(r)}
       ${srcHtml(r)}
+      ${histHtml(r)}
+      ${defHtml(r)}
       ${originHtml(r)}
       ${fontHtml(r)}
       <details open><summary>AI pēdas un pazīmes <span class="cnt">(${sigs.length}${oks.length?' + '+oks.length+' patstāvīga darba':''})</span></summary>${sigHtml}</details>
       ${r.isLink?'':renderQBox(r)}
-      ${r.acad&&window.ACAD?`<details class="acadbox"><summary>${I('chart','sm')} Akadēmiskā darba pārbaude <span class="cnt">— ${r.acad.cites} atsauces · ${r.acad.refsCount} avoti${r.acad.orphan.length?' · <span class="badc">'+r.acad.orphan.length+' bez avota</span>':''}</span></summary>${ACAD.html(r.acad)}</details>`:''}
+      ${r.acad&&window.ACAD?`<details class="acadbox"><summary>${I('chart','sm')} Akadēmiskā darba pārbaude <span class="cnt">— ${r.acad.cites} atsauces · ${r.acad.refsCount} avoti${r.acad.orphan.length?' · <span class="badc">'+r.acad.orphan.length+' bez avota</span>':''}</span></summary>${ACAD.html(r.acad)}${r.acad.refList&&r.acad.refList.length&&window.REFCHECK?`<h4>Vai avoti eksistē</h4><div class="rc-host" data-rc="acad"></div>`:''}</details>`:''}
       ${r.lab?`<details class="labbox"><summary>${I('chat','sm')} Valoda un loģika <span class="cnt">— ${r.lab.spell?`${r.lab.spell.occurrences} pareizrakstības kļūdas ${r.lab.spell.checked} vārdos`:'pareizrakstība nav pieejama'}${r.lab.issues.length?` · ${r.lab.issues.length} konsekvences piezīmes`:''}${r.lab.foreign.length?` · ${r.lab.foreign.length} svešvalodas rindkopas`:''}</span></summary>${labHtml(r)}</details>`:''}
       ${r.style?`<details><summary>${I('chart','sm')} Satura un stila analīze <span class="cnt">${r.style.index!=null?'(indekss '+r.style.index+'/100)':''}</span></summary>${styleHtml(r.style)}</details>`:''}
       ${r.isLink?'':renderMsgBox(r)}
@@ -1439,7 +1452,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.19.2 · 2026-12-13';
+const VERSION = '2.20.0 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1781,6 +1794,7 @@ function srcHtml(r){
     ${S.uncited.length?`<p class="hint">Sarakstā, bet tekstā nav citēti: ${S.uncited.map(e=>'['+e.n+']').join(', ')}</p>`:''}
     ${S.cites.length && !S.hasList?'<p class="src-i">⚠ Ir atsauces [n], bet nav avotu slaida.</p>':''}
     <div class="src-list">${S.entries.map(row).join('')}</div>
+    ${window.REFCHECK && S.entries.some(e=>e.kind==='list') ? '<div class="rc-host" data-rc="srcs"></div>' : ''}
     <p class="hint">Atbilstība ir aptuvena: salīdzina vārdus teikumā pie atsauces ar avota nosaukumu un saiti. Wikipedia un Wikimedia Commons avotiem “Analizēt avotu” nolasa īsto kopsavilkumu, autoru un licenci.</p></details>`;
 }
 document.addEventListener('click', async e=>{
@@ -1898,3 +1912,162 @@ async function commentScan(r, zip, read){
     if(at.length) addSig(r,'low',`Teksts paslēpts alternatīvajā tekstā vai tagos (${at.length})`, 'Alt teksts un tagi slaidā nav redzami. Garš saturīgs teksts tur parasti ir no AI rīka vai apzināti paslēpts.', esc(at.slice(0,6).map(c=>`[${c.where}] ${c.name}: ${c.text.slice(0,90)}`).join('\n')));
   }catch(e){ console.warn('komentāri', e); }
 }
+
+/* Avotu esamības pārbaude: pogu ieliek, kad sadaļa tiek atvērta */
+document.addEventListener('toggle', ev => {
+  const d = ev.target; if (!d.open || !window.REFCHECK) return;
+  d.querySelectorAll('.rc-host:not([data-ok])').forEach(h => {
+    const card = h.closest('article.card'), r = card && results.find(x => 'card' + x.idx === card.id); if (!r) return;
+    const refs = h.dataset.rc === 'acad' ? (r.acad && r.acad.refList || []).map(x => ({ t: x.t })) : (r.srcs && r.srcs.entries || []).filter(e => e.kind === 'list').map(e => ({ t: e.text }));
+    if (!refs.length) return; h.dataset.ok = 1;
+    REFCHECK.mount(h, refs, { btnClass: 'rc-btn' });
+  });
+}, true);
+
+/* Word rakstīšanas vēsture: Word katrai rediģēšanas sesijai (saglabāšanas reizei) piešķir kodu (rsid) un
+   ieraksta to pie teksta, kas tajā sesijā rakstīts. settings.xml glabā sesiju sarakstu hronoloģiskā secībā. */
+async function writingHistory(r, zip, read){
+  const st = await read('word/settings.xml'), doc = await read('word/document.xml'); if(!doc) return;
+  const order = st ? [...st.matchAll(/<w:rsid w:val="([0-9A-Fa-f]+)"/g)].map(m=>m[1].toUpperCase()) : [];
+  const idx = new Map(order.map((k,i)=>[k,i])), chars = new Map(), sample = new Map();
+  for(const pm of doc.matchAll(/<w:p\b([^>]*)>([\s\S]*?)<\/w:p>/g)){
+    const pd = (pm[1].match(/w:rsidRDefault="([0-9A-Fa-f]+)"/) || pm[1].match(/w:rsidR="([0-9A-Fa-f]+)"/) || [])[1];
+    for(const rm of pm[2].matchAll(/<w:r\b([^>]*)>([\s\S]*?)<\/w:r>/g)){
+      const tx = [...rm[2].matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map(x=>x[1]).join(''); if(!tx.trim()) continue;
+      const k = ((rm[1].match(/w:rsidR="([0-9A-Fa-f]+)"/)||[])[1] || pd || '-').toUpperCase();
+      chars.set(k, (chars.get(k)||0) + tx.length); if(!sample.has(k) || sample.get(k).length < 80) sample.set(k, ((sample.get(k)||'') + ' ' + tx).trim().slice(0,120));
+    }
+  }
+  const tot = [...chars.values()].reduce((a,b)=>a+b,0);
+  if(!order.length || tot < 2000){ r.hist = { none: true }; return; }
+  const sorted = [...chars.entries()].filter(([k])=>k!=='-').sort((a,b)=>b[1]-a[1]);
+  let acc=0, n80=0; for(const [,v] of sorted){ acc+=v; n80++; if(acc>=0.8*tot) break; }
+  const top = sorted[0] || ['-',0], topShare = top[1]/tot;
+  // histogramma pa sesijām hronoloģiski (līdz 60 stabiņiem)
+  const B = Math.min(60, order.length), bins = new Array(B).fill(0);
+  for(const [k,v] of chars){ const i = idx.get(k); if(i==null) continue; bins[Math.min(B-1, Math.floor(i/order.length*B))] += v; }
+  r.hist = { sessions: order.length, withText: sorted.length, n80, topShare, topPos: idx.has(top[0]) ? idx.get(top[0])+1 : null, topSample: sample.get(top[0])||'', bins, tot };
+  if(topShare >= 0.6 && order.length >= 3)
+    addSig(r,'info',`${Math.round(topShare*100)}% teksta ievietoti vienā rediģēšanas sesijā`, `Word glabā, kurā rediģēšanas reizē katrs teksta gabals ierakstīts. Lielākā daļa šī darba teksta parādījās vienā sesijā (${r.hist.topPos}. no ${order.length}). Tā izskatās darbs, kas ielīmēts no cita faila vai rīka — piemēram, pārnests uz augstskolas veidni, rakstīts Google Docs vai ģenerēts. Tas pats par sevi nav pārkāpums — pajautā, kur darbs rakstīts.`, esc(r.hist.topSample));
+}
+function histHtml(r){
+  const H = r.hist; if(!H) return '';
+  if(H.none) return `<details class="fontbox"><summary>${I('chart','sm')} Rakstīšanas vēsture <span class="cnt">(nav pieejama)</span></summary><p class="hint">Failā nav Word rediģēšanas sesiju datu — tas veidots vai pēdējo reizi saglabāts citā programmā (Google Docs, LibreOffice, tiešsaistes rīks) vai teksta ir pārāk maz.</p></details>`;
+  const mx = Math.max(...H.bins, 1);
+  const tone = H.topShare >= 0.6 ? 'ielīmēts vienā piegājienā' : H.n80 <= 3 ? 'rakstīts dažās reizēs' : 'rakstīts pakāpeniski';
+  return `<details class="fontbox"${H.topShare>=0.6?' open':''}><summary>${I('chart','sm')} Rakstīšanas vēsture <span class="cnt">(${H.sessions} rediģēšanas sesijas · ${tone})</span></summary>
+    <div class="hist-bars" title="Teksta daudzums pa rediģēšanas sesijām — no pirmās (pa kreisi) līdz pēdējai">${H.bins.map(v=>`<i style="height:${Math.max(v?6:0, Math.round(v/mx*100))}%"></i>`).join('')}</div>
+    <div class="hist-ax"><span>pirmā sesija</span><span>pēdējā</span></div>
+    <div class="src-w">Teksts atrodams ${H.withText} sesijās · 80% teksta ierakstīti ${H.n80} sesijās · lielākā sesija: ${Math.round(H.topShare*100)}% teksta (${H.topPos}. no ${H.sessions})</div>
+    <p class="hint">Word katrai rediģēšanas reizei piešķir kodu un atzīmē, kurā reizē katrs teksta gabals ierakstīts. Pakāpeniski rakstītam darbam teksts izkliedēts pa daudzām sesijām. Vienā sesijā ielīmētam darbam ir viens augsts stabiņš. To rada arī pārnešana uz jaunu veidni vai rakstīšana Google Docs — tāpēc tā ir norāde, ne pierādījums.</p>
+  </details>`;
+}
+
+/* Jautājumi aizstāvēšanai */
+function defList(r){
+  if(r._dq) return r._dq;
+  if(!window.DEFENSE || !(r.units||[]).length || (r.text||'').length < 800) return null;
+  const ex = [];
+  const o = r.acad && r.acad.orphan && r.acad.orphan[0];
+  if(o) ex.push({ q:`Atsaucei ${o.fam||o.t||''}${o.year?' ('+o.year+')':''} nav avota sarakstā. No kurienes ņēmi šo informāciju?`, where:'', quote:'', aim:'Vai avots eksistē un ir lasīts.' });
+  if(r.srcs && r.srcs.orphan && r.srcs.orphan[0]) ex.push({ q:`Slaidā ir atsauce [${r.srcs.orphan[0].n}], bet avotu sarakstā tādas nav. Kāds ir šis avots?`, where:r.srcs.orphan[0].where[0]||'', quote:'', aim:'Vai avots eksistē.' });
+  if(r.hist && r.hist.topShare >= 0.6) ex.push({ q:'Kur un kādā programmā rakstīji darbu? Vai vari parādīt melnrakstus vai iepriekšējās versijas?', where:'', quote:'', aim:'Darba tapšanas process — gandrīz viss teksts failā parādījās vienā reizē.' });
+  if((r.signals||[]).some(s=>s.lvl==='high')) ex.push({ q:'Vai un kā izmantoji AI rīkus? Parādi daļu, ko noteikti rakstīji pats, un pastāsti, kā tā tapa.', where:'', quote:'', aim:'Atklāta saruna par AI lietošanu.' });
+  r._dq = DEFENSE.questions(r.units, r.acad, { kind: /PowerPoint|pptx/i.test(r.kind||r.name) ? 'pptx' : 'doc', extra: ex, max: 10 });
+  return r._dq;
+}
+function defHtml(r){
+  const L = defList(r); if(!L || !L.length) return '';
+  const ai = window.__ckAI && __ckAI.ready();
+  return `<details class="fontbox defbox"><summary>${I('chat','sm')} Jautājumi aizstāvēšanai <span class="cnt">(${L.length})</span></summary>
+    <p class="hint">Jautājumi no paša darba — mērķis, metodes, dati, avoti, secinājumi. Ja autors uz tiem atbild brīvi, darbu, visticamāk, rakstījis pats.</p>
+    ${DEFENSE.html(L)}
+    <div class="ai-acts"><button type="button" class="rc-btn df-copy">Kopēt jautājumus</button>${ai?'<button type="button" class="rc-btn df-ai">Ģenerēt padziļinātus jautājumus ar AI</button>':''}</div>
+    <div class="df-out">${r._dqAI?`<div class="ai-md">${__ckAI.md(r._dqAI)}</div>`:''}</div>
+  </details>`;
+}
+document.addEventListener('click', async e=>{
+  const b = e.target.closest('.df-copy, .df-ai'); if(!b) return;
+  const card=b.closest('article.card'), r=card&&results.find(x=>'card'+x.idx===card.id); if(!r) return;
+  if(b.classList.contains('df-copy')){ const t=DEFENSE.asText(defList(r)||[])+(r._dqAI?'\n\n'+r._dqAI:''); try{ await navigator.clipboard.writeText(t); b.textContent='Nokopēts'; setTimeout(()=>b.textContent='Kopēt jautājumus',1500); }catch(x){} return; }
+  const out=b.closest('.defbox').querySelector('.df-out'); b.disabled=true; out.innerHTML='<p class="muted">AI gatavo jautājumus…</p>';
+  try{
+    r._dqAI = await __ckAI.ask('Tu esi pieredzējis komisijas loceklis akadēmisko darbu aizstāvēšanā Latvijā. Atbildi latviski, īsi un konkrēti.',
+      'Sagatavo 8 jautājumus šī darba aizstāvēšanai, kas pārbauda, vai autors darbu rakstījis pats un saprot to. Katram: **jautājums**, vieta darbā (nodaļa/slaids un īss citāts) un ko sagaidīt labā atbildē (1 teikums). Prioritāte: paša iegūtie dati un metodes, konkrēti skaitļi, avotu izvēle, secinājumu pamatojums, pretrunas darbā.\n\n' + __ckAI.contextFor(r));
+    out.innerHTML=`<div class="ai-md">${__ckAI.md(r._dqAI)}</div><p class="small muted">AI var kļūdīties — pārbaudi norādītās vietas.</p>`;
+  }catch(x){ out.innerHTML=`<p class="ai-err">${esc(x.message||'Neizdevās')}</p>`; }
+  b.disabled=false;
+});
+
+/* Klases skats: papildu kolonnas — vārdi, līdzīgākais ielādētais darbs, arhīva sakritība, rakstīšanas veids */
+let _clsKey = '', _clsMax = new Map();
+function clsPairs(){
+  const items = results.filter(r=>!r.isLink), key = items.map(r=>r.idx+':'+(r.text||'').length).join(',');
+  if(key===_clsKey) return; _clsKey = key; _clsMax = new Map();
+  if(items.length<2) return;
+  const sh = items.map(r=>shingles(r.text||''));
+  for(let a=0;a<items.length;a++) for(let b=a+1;b<items.length;b++){
+    const A=sh[a],B=sh[b]; if(!A.size||!B.size) continue; let n=0; for(const x of A) if(B.has(x)) n++;
+    const pa=n/A.size, pb=n/B.size;
+    if(!_clsMax.has(items[a].idx) || _clsMax.get(items[a].idx).p<pa) _clsMax.set(items[a].idx,{p:pa,name:items[b].name,i:items[b].idx});
+    if(!_clsMax.has(items[b].idx) || _clsMax.get(items[b].idx).p<pb) _clsMax.set(items[b].idx,{p:pb,name:items[a].name,i:items[a].idx});
+  }
+}
+function clsInfo(r){
+  const w = (r.text||'').split(/\s+/).filter(Boolean).length, m = _clsMax.get(r.idx), am = r.arch && r.arch.matches && r.arch.matches[0], H = r.hist;
+  return { w, sim: m && m.p>=0.05 ? m : null, arch: am && am.pct>=5 ? am : null,
+    hist: !H ? '' : H.none ? 'nav datu' : H.topShare>=0.6 ? 'vienā piegājienā' : H.n80<=3 ? 'dažās reizēs' : 'pakāpeniski' };
+}
+function clsCells(r){
+  const c = clsInfo(r), hi = p => p>=0.3 ? ' class="flag"' : '';
+  return `<td>${c.w? c.w.toLocaleString('lv-LV') : '—'}</td>
+    <td>${c.sim?`<b${hi(c.sim.p)}>${Math.round(c.sim.p*100)}%</b> <span class="muted">${esc(c.sim.name.length>28?c.sim.name.slice(0,26)+'…':c.sim.name)}</span>`:'—'}</td>
+    <td>${c.arch?`<b${hi(c.arch.pct/100)}>${c.arch.pct}%</b> <span class="muted">${esc(c.arch.name.length>24?c.arch.name.slice(0,22)+'…':c.arch.name)}</span>`:'—'}</td>
+    <td>${c.hist?`<span${c.hist==='vienā piegājienā'?' class="flag"':''}>${c.hist}</span>`:'—'}</td>`;
+}
+document.addEventListener('click', e=>{
+  if(!e.target.closest('#clsCsv')) return;
+  clsPairs();
+  const q = v => '"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const rows = [['Fails','AI pēdas','Vārdi','Līdzīgākais ielādētais darbs','Sakritība %','Arhīva sakritība','Arhīvā %','Rakstīšana','Galvenā pazīme','Autors','Pēdējais labotājs','Lietotne','Rediģēšanas laiks (min)']];
+  results.filter(navVisible).forEach(r=>{ const c=clsInfo(r), f=r.facts||{}, top=r.signals.find(s=>s.lvl!=='info'&&s.lvl!=='ok');
+    rows.push([r.name, lbl(r.level), c.w, c.sim?c.sim.name:'', c.sim?Math.round(c.sim.p*100):'', c.arch?c.arch.name:'', c.arch?c.arch.pct:'', c.hist, top?unhtml(top.t):'', f.creator||'', f.lastBy||'', f.app||'', f.totalTime??'']); });
+  const blob = new Blob(['﻿'+rows.map(r=>r.map(q).join(';')).join('\r\n')], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'cheaker-klase-'+new Date().toISOString().slice(0,10)+'.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+});
+
+/* OCR skenētiem PDF (Tesseract.js, latviešu + angļu; viss notiek pārlūkā, faili lib/ocr) */
+const OCR_TEXT = new Map(), OCR_MAX = 60;
+let ocrLib = null;
+function loadOcr(){ if(ocrLib) return ocrLib; ocrLib = new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='lib/ocr/tesseract.min.js?v=5'; s.onload=()=>res(window.Tesseract); s.onerror=()=>{ ocrLib=null; rej(new Error('OCR bibliotēka neielādējās')); }; document.head.appendChild(s); }); return ocrLib; }
+async function ocrPdf(file, onStep){
+  const T = await loadOcr(), lib = await loadPdfJs();
+  const base = new URL('lib/ocr/', location.href).href;
+  const worker = await T.createWorker('lav+eng', 1, { workerPath: base+'worker.min.js', corePath: base+'core', langPath: base+'lang', gzip: true, workerBlobURL: false });
+  try{
+    const pdf = await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise, n = Math.min(pdf.numPages, OCR_MAX), units = [];
+    for(let p=1;p<=n;p++){
+      onStep && onStep(p, n);
+      const pg = await pdf.getPage(p), vp = pg.getViewport({scale:2}), c = document.createElement('canvas');
+      c.width = vp.width; c.height = vp.height; await pg.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
+      const { data } = await worker.recognize(c);
+      units.push({ label:'Lappuse '+p, text:(data.text||'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n') });
+      c.width = c.height = 0;
+    }
+    return units;
+  } finally { try{ await worker.terminate(); }catch(e){} }
+}
+document.addEventListener('click', async e=>{
+  const b = e.target.closest('.ocr-run'); if(!b) return;
+  const card=b.closest('article.card'), r=card&&results.find(x=>'card'+x.idx===card.id), file=r&&FILES.get(r.id);
+  const st = b.parentNode.querySelector('.ocr-st');
+  if(!file){ st.textContent='Oriģinālais fails vairs nav atmiņā — ielādē to vēlreiz.'; return; }
+  b.disabled = true; b.textContent = 'Atpazīst…';
+  try{
+    const units = await ocrPdf(file, (p,n)=>{ st.textContent = `Lappuse ${p} no ${n}… (pirmā reize ielādē valodas datus ~4 MB)`; });
+    OCR_TEXT.set(r.name+'|'+r.size, units);
+    const nr = await analyzeFile(file); nr.idx = r.idx; if(r.path) nr.path = r.path;
+    try{ freeUrls(r); }catch(x){} FILES.delete(r.id); results[r.idx] = nr; save(nr); try{ LOG.add('ocr',{file:r.name, pages:units.length}); }catch(x){}
+    renderAll(); try{ openCard(nr.idx,{keep:true}); }catch(x){}
+  }catch(x){ console.warn(x); b.disabled=false; b.textContent='Atpazīt tekstu (OCR)'; st.textContent = 'Neizdevās: '+(x.message||x); }
+});

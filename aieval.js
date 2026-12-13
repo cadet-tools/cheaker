@@ -137,5 +137,5 @@ ${a&&a.refList?`\n=== AVOTU SARAKSTS ===\n${a.refList.map((x,i)=>`${i+1}. ${x.t}
       r._aiBusy=false; redraw(r); try{ saveSoon(r); }catch(x){}
     }
   });
-  window.__ckAI = { cfg, ready, contextFor };
+  window.__ckAI = { cfg, ready, contextFor, ask, md };
 })();
