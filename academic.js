@@ -1,6 +1,6 @@
 /* =========================================================
    ACAD — akadēmiska darba pārbaude (kopīgs modulis)
-   Izmanto CHEAKER (cadet-tools/cheaker) un WriteVibe (cadet-tools/TEACHING-PANEL).
+   Izmanto CHEAKER (cadet-tools/cheaker) un WriteVibe (cadet-tools/WriteVibe).
    Ieeja: units = [{label, text, section?}] — Word nodaļas vai PDF lappuses.
    Pārbauda: apjomu pa nodaļām, struktūru, atsauces tekstā ↔ avotu sarakstu,
    avotu saraksta kvalitāti, tabulu/attēlu numerāciju, noformējuma sīkumus.
