@@ -22,6 +22,8 @@
       else file = Object.entries(r.layoutShapes || {}).find(([p, L]) => L.shapes.includes(o.s))?.[0] || '';
       add(file, o.s.name, (o.s.text ? `“${o.s.text.slice(0, 40)}” — ` : '') + o.why + (o.s.link ? ' → ' + o.s.link : ''), o.why !== 'paslēpts' ? 'in' : 'show');
     });
+    // 3b) mikroskopisks, caurspīdīgs, fona krāsā
+    (r.hidden || []).filter(h => ['tiny', 'transparent', 'samecolor'].includes(h.type) && h.file).forEach(h => add(h.file, h.name, h.why));
     // 4) nosegti elementi: apakšējo iezīmē, virsējo padara caurspīdīgu
     (r.covered || []).forEach(c => { add(c.underFile, c.under.name, `nosegts ar “${c.cover.name}” (slaids ${c.slide})`); add((r.slidePaths || [])[c.slide - 1], c.cover.name, `šī forma sedz “${c.under.name}”`, 'unfill'); });
     return T;

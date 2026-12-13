@@ -348,7 +348,14 @@ async function pptxContent(r, zip, read){
         const text = kind==='text' ? [...el.getElementsByTagNameNS('*','p')].map(p=>[...p.getElementsByTagNameNS('*','t')].map(x=>x.textContent).join('')).filter(Boolean).join('\n') : '';
         const spPr=[...el.children].find(c=>c.localName==='spPr'); const fk = spPr ? [...spPr.children].map(c=>c.localName) : [];
         const fill = kind==='pic' ? 'pic' : fk.includes('noFill') ? 'none' : fk.includes('solidFill') ? (/<a:alpha val="([0-5]\d{0,4})"/.test(new XMLSerializer().serializeToString(spPr)) && +RegExp.$1<60000 ? 'semi' : 'solid') : fk.includes('gradFill') ? 'solid' : fk.includes('blipFill') ? 'pic' : (el.getElementsByTagNameNS('*','style')[0] && el.getElementsByTagNameNS('*','fillRef')[0] && el.getElementsByTagNameNS('*','fillRef')[0].getAttribute('idx')!=='0' ? 'solid' : 'none');
-        return { kind, name: nv&&nv.getAttribute('name')||'', id: nv&&nv.getAttribute('id')||'', hidden: nv&&nv.getAttribute('hidden')==='1', path, text, fill, z: zOrder.indexOf(el), ...b };
+        const rprs = [...el.getElementsByTagNameNS('*','rPr')].filter(x=>x.parentNode && x.parentNode.localName==='r');
+        const minSz = rprs.map(x=>+x.getAttribute('sz')||0).filter(Boolean).reduce((m,v)=>Math.min(m,v), 99999);
+        const clr = x => { const c = x && x.getElementsByTagNameNS('*','srgbClr')[0]; return c ? c.getAttribute('val').toUpperCase() : ''; };
+        const txtColors = [...new Set(rprs.map(x=>clr([...x.children].find(c=>c.localName==='solidFill'))).filter(Boolean))];
+        const fillColor = spPr ? clr([...spPr.children].find(c=>c.localName==='solidFill')) : '';
+        const alphaEl = (spPr && spPr.getElementsByTagNameNS('*','alpha')[0]) || el.getElementsByTagNameNS('*','alphaModFix')[0];
+        const alpha = alphaEl ? (+alphaEl.getAttribute('val')||+alphaEl.getAttribute('amt')||0)/1000 : 100;
+        return { kind, name: nv&&nv.getAttribute('name')||'', id: nv&&nv.getAttribute('id')||'', hidden: nv&&nv.getAttribute('hidden')==='1', path, text, fill, z: zOrder.indexOf(el), minSz: minSz<99999 ? minSz/100 : 0, txtColors, fillColor, alpha, ...b };
       }).filter(Boolean);
       const pics = [...sd.getElementsByTagNameNS('*','pic')].map(pc=>{ const nv=pc.getElementsByTagNameNS('*','cNvPr')[0], bl=pc.getElementsByTagNameNS('*','blip')[0], xf=pc.getElementsByTagNameNS('*','xfrm')[0], off=xf&&xf.getElementsByTagNameNS('*','off')[0], ext=xf&&xf.getElementsByTagNameNS('*','ext')[0];
         const rid = bl && (bl.getAttributeNS(R_NS,'embed')||bl.getAttribute('r:embed')); const rel = rels.find(x=>x.id===rid);
@@ -409,6 +416,27 @@ async function pptxContent(r, zip, read){
       addSig(r, sus ? 'high' : 'med', `Nosegts elements — virsū uzlikta forma (${r.covered.length})`, 'Zem citas necaurspīdīgas formas ir elements, ko prezentācijā neredz. Tā mēdz aizsegt AI rīka zīmi (piem., “Made with Gamma” sagatavē) vai citu saturu. “Iezīmēt PowerPoint” to padara redzamu.', esc(r.covered.slice(0,8).map(c=>`[Slaids ${c.slide}] ${c.from} ${c.under.kind==='pic'?'attēls':'teksts'} “${c.under.name}”${c.under.text?' — '+c.under.text.slice(0,40):''} nosegts ar “${c.cover.name}”`).join('\n')));
       addMeta(r,'Saturs','Nosegti elementi', r.covered.length, 'flag');
     }
+    // --- Slēpto elementu kopsaraksts
+    const H = r.hidden = [];
+    const fileLabel = f => { const L = r.layoutShapes[f]; return L ? (L.master ? 'Galvenais slaids' : 'Izkārtojums')+` “${L.name}”` : ''; };
+    const hpush = (o) => { if(!H.some(h=>h.name===o.name && h.slide===o.slide && h.file===o.file && h.why===o.why)) H.push(o); };
+    odd.forEach(o=>{ const sm = o.where.match(/^Slaids (\d+)/); const file = sm ? (r.slidePaths||[])[+sm[1]-1] : Object.entries(r.layoutShapes).find(([p,L])=>L.shapes.includes(o.s))?.[0];
+      const L = file && r.layoutShapes[file]; hpush({ type: o.why==='paslēpts'?'hidden':'outside', why: o.why, name:o.s.name, kind:o.s.kind, path:o.s.path, text:o.s.text, link:o.s.link, file, slide: sm ? +sm[1] : (L && L.slides[0]) || 0, where: o.where + (L && !sm ? (L.slides.length?` — ${L.slides.length} slaidos`:' — netiek lietots') : '') }); });
+    (r.covered||[]).forEach(c=>hpush({ type:'covered', why:`nosegts ar “${c.cover.name}”`, name:c.under.name, kind:c.under.kind, path:c.under.path, text:c.under.text, link:c.under.link, file:c.underFile, slide:c.slide, where:`Slaids ${c.slide}${c.from!=='slaida'?' · '+fileLabel(c.underFile):''}`, cover:c.cover.name }));
+    Object.entries(r.slideShapes||{}).forEach(([n,S])=>(S||[]).forEach(s=>{
+      const w = 'Slaids '+n, base = { name:s.name, kind:s.kind, path:s.path, text:s.text, file:(r.slidePaths||[])[n-1], slide:+n, where:w };
+      if(s.text && s.minSz && s.minSz < 4) hpush({ ...base, type:'tiny', why:`ļoti mazs teksts (${s.minSz} pt)` });
+      if(s.w*s.h < 0.04 && (s.text || s.kind==='pic')) hpush({ ...base, type:'tiny', why:`ļoti mazs elements (${s.w}×${s.h} cm)` });
+      if(s.alpha < 12 && (s.text || s.kind==='pic')) hpush({ ...base, type:'transparent', why:`gandrīz caurspīdīgs (${Math.round(s.alpha)}%)` });
+      if(s.text && s.fillColor && s.txtColors.includes(s.fillColor)) hpush({ ...base, type:'samecolor', why:`teksta krāsa = fona krāsa (#${s.fillColor})` });
+    }));
+    // slēptie slaidi
+    (r.units||[]).filter(u=>/\(SLĒPTS\)$/.test(u.label)).forEach(u=>{ const n=+u.label.match(/\d+/)[0]; hpush({ type:'hiddenslide', why:'slēpts slaids (prezentējot netiek rādīts)', name:u.label.replace(' (SLĒPTS)',''), kind:'slide', text:(u.text||'').slice(0,200), slide:n, file:(r.slidePaths||[])[n-1], where:'Slaids '+n }); });
+    // iepakojumā ir, bet nekur netiek lietots
+    { const used = new Set(); for(const p of Object.keys(zip.files).filter(p=>/_rels\/.*\.rels$/.test(p))){ const base = p.replace(/_rels\/(.*)\.rels$/,'$1'); (await relsOf(zip, base)).filter(x=>!x.ext).forEach(x=>used.add(resolvePath(base, x.target))); }
+      (r.media||[]).filter(m=>!used.has(m.path)).forEach(m=>hpush({ type:'unused', why:'iepakojumā ir, bet netiek lietots (atlikums no citas prezentācijas vai rīka)', name:m.name, kind:'pic', path:m.path, slide:0, where:'Faila iekšpusē' })); }
+    Object.entries(r.layoutShapes).filter(([p,L])=>!L.master && !L.slides.length).forEach(([p,L])=>L.shapes.filter(s=>!s.isPh && (s.kind==='pic' || (s.text && s.text.length>3))).forEach(s=>hpush({ type:'unusedlayout', why:'neizmantotā izkārtojumā (sagataves atlikums)', name:s.name, kind:s.kind, path:s.path, text:s.text, link:s.link, file:p, slide:0, where:fileLabel(p) })));
+    if(H.length) addMeta(r,'Saturs','Slēptie elementi', H.length, 'flag');
     // paslēpti elementi slaidos
     r.hiddenOdd = odd;
     if(odd.length){
@@ -443,6 +471,22 @@ async function docxContent(r, zip, read){
   else parts.forEach(pt=>r.units.push({label:pt.label, text:pt.lines.join('\n'), section:true}));
   if(parts.length>1) addMeta(r,'Saturs','Nodaļas (pēc virsrakstiem)', parts.length);
   for(const [p,l] of [['word/footnotes.xml','Zemsvītras piezīmes'],['word/endnotes.xml','Beigu piezīmes'],['word/comments.xml','Komentāri']]){ const x=await read(p); if(x){ const t=paraText(xml(x)); if(t.trim()) r.units.push({label:l, text:t}); } }
+  // slēpts teksts Word: paslēpts (vanish), balts, ļoti mazs
+  { r.hidden = r.hidden || []; let cur2 = 'Sākums';
+    for(const p of body.getElementsByTagNameNS(NS_W,'p')){
+      const st = p.getElementsByTagNameNS(NS_W,'pStyle')[0], sv = st && st.getAttributeNS(NS_W,'val'), pt = paraJoin(p,NS_W,'t').trim(); if(sv && /^(Heading|Virsraksts)/i.test(sv) && pt) cur2 = pt.slice(0,60);
+      for(const run of p.getElementsByTagNameNS(NS_W,'r')){
+        const rp = run.getElementsByTagNameNS(NS_W,'rPr')[0]; if(!rp) continue; const tx = [...run.getElementsByTagNameNS(NS_W,'t')].map(x=>x.textContent).join(''); if(!tx.trim()) continue;
+        const has = n => rp.getElementsByTagNameNS(NS_W,n)[0], val = (n,a='val') => has(n) && has(n).getAttributeNS(NS_W,a);
+        let why = '';
+        if(has('vanish') && val('vanish')!=='0' && val('vanish')!=='false') why = 'paslēpts teksts (Word “Hidden”)';
+        else if(/^FFFFFF$/i.test(val('color')||'') && !has('shd') && !has('highlight')) why = 'balts teksts (uz balta fona neredzams)';
+        else if(+val('sz') && +val('sz') <= 4) why = `ļoti mazs teksts (${+val('sz')/2} pt)`;
+        if(why){ const last = r.hidden[r.hidden.length-1]; if(last && last.where===cur2 && last.why===why) { last.text = (last.text+' '+tx).slice(0,300); } else r.hidden.push({ type:'hiddentext', why, name:'Teksts', kind:'text', text:tx.slice(0,300), where:cur2, slide:0 }); }
+      }
+    }
+    if(r.hidden.length) addMeta(r,'Saturs','Slēptie elementi', r.hidden.length, 'flag');
+  }
   // galvenes / kājenes: attēli un ūdenszīmes
   for(const hp of Object.keys(zip.files).filter(p=>/^word\/(header|footer)\d*\.xml$/.test(p))){
     const hx = await read(hp); if(!hx) continue; const hd = xml(hx), isH = /header/.test(hp), lab = isH ? 'Galvene' : 'Kājene';
@@ -1130,6 +1174,7 @@ function renderCard(r){
       ${r.isLink?'':`<div class="quick"><button class="view-open accent" data-i="${r.idx}" title="Atvērt darbu ar iezīmētām analizētajām vietām">${I('eye')} Skatīt darbu ar iezīmēm</button><button class="primary quick-copy" data-i="${r.idx}">${I('send')} Kopēt kopsavilkumu izglītojamajam</button><button class="quick-open" data-i="${r.idx}">${I('edit')} Skatīt / labot kopsavilkumu</button></div>`}
       <div class="score">punkti ${r.score} · augstas ${counts('high')} · vidējas ${counts('med')} · zemas ${counts('low')} · patstāvīga darba ${counts('ok')}</div>
       ${r.notes.map(n=>`<p class="hint">${I('alert','il')} ${esc(n)}</p>`).join('')}
+      ${hiddenHtml(r)}
       <details open><summary>AI pēdas un pazīmes <span class="cnt">(${sigs.length}${oks.length?' + '+oks.length+' patstāvīga darba':''})</span></summary>${sigHtml}</details>
       ${r.isLink?'':renderQBox(r)}
       ${r.acad&&window.ACAD?`<details class="acadbox"><summary>${I('chart','sm')} Akadēmiskā darba pārbaude <span class="cnt">— ${r.acad.cites} atsauces · ${r.acad.refsCount} avoti${r.acad.orphan.length?' · <span class="badc">'+r.acad.orphan.length+' bez avota</span>':''}</span></summary>${ACAD.html(r.acad)}</details>`:''}
@@ -1367,7 +1412,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.15.1 · 2026-12-13';
+const VERSION = '2.16.0 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1661,3 +1706,33 @@ function showSlideMap(r, slide, opts){
   return slideTarget(r, slide, opts||{}).t;
 }
 window.ckShowSlideMap = showSlideMap;
+
+/* Slēptie elementi: atsevišķa sadaļa ar “Rādīt” */
+const HID_T = { hidden:['Paslēpts','#e5484d'], outside:['Ārpus slaida','#e5484d'], covered:['Nosegts','#e5484d'], tiny:['Ļoti mazs','#f59e0b'], transparent:['Caurspīdīgs','#f59e0b'], samecolor:['Fona krāsā','#e5484d'], hiddenslide:['Slēpts slaids','#f59e0b'], unused:['Neizmantots','#8b95a5'], unusedlayout:['Sagataves atlikums','#8b95a5'], hiddentext:['Slēpts teksts','#e5484d'] };
+function hiddenHtml(r){
+  const H = r.hidden || []; if(!H.length) return '';
+  const th = h => { if(h.kind!=='pic' || !h.path) return ''; const m=(r.media||[]).find(x=>x.path===h.path); return m&&m.url ? `<img src="${m.url}" alt="">` : ''; };
+  return `<details class="hidbox" open><summary>${I('eye','sm')} Slēptie elementi <span class="cnt">(${H.length})</span></summary>
+    <p class="hint">Saturs, ko prezentācijā vai dokumentā parasti neredz: paslēpts, ārpus slaida, nosegts ar citu formu, fona krāsā, mikroskopisks, sagatavē vai neizmantots. <b>Rādīt</b> atver to uzreiz.</p>
+    <div class="hid-list">${H.map((h,k)=>{ const T=HID_T[h.type]||['Slēpts','#e5484d']; return `<div class="hid" data-hi="${k}">
+      <div class="hid-th">${th(h) || `<span class="hid-ic">${h.kind==='text'||h.kind==='slide'?'T':'◻'}</span>`}</div>
+      <div class="hid-b"><div class="hid-h"><span class="hid-chip" style="background:${T[1]}">${T[0]}</span><b>${esc(h.name)}</b></div>
+        <div class="hid-w">${esc(h.why)} · ${esc(h.where)}</div>
+        ${h.text?`<div class="hid-tx">“${esc(h.text.slice(0,160))}${h.text.length>160?'…':''}”</div>`:''}${h.link?`<div class="hid-tx">→ ${esc(h.link)}</div>`:''}</div>
+      <button type="button" class="hid-go">${I('eye','sm')} Rādīt</button></div>`; }).join('')}</div>
+  </details>`;
+}
+function showHidden(r, k, row){
+  const h = (r.hidden||[])[k]; if(!h) return;
+  document.querySelectorAll('.hid-open').forEach(x=>x.remove()); document.querySelectorAll('.hid.on').forEach(x=>x.classList.remove('on'));
+  const m = h.path ? (r.media||[]).find(x=>x.path===h.path) : null;
+  const box = document.createElement('div'); box.className='hid-open';
+  box.innerHTML = `${m&&m.url?`<img src="${m.url}" alt="">`:''}${h.text?`<div class="hid-full">${esc(h.text)}</div>`:''}<div class="hid-w">${esc(h.why)} · ${esc(h.where)}${h.cover?` · sedz: “${esc(h.cover)}”`:''}</div>
+    <div class="hid-acts">${h.slide?`<button type="button" class="hid-slide">${I('eye','sm')} Atvērt slaidu ${h.slide}</button>`:''}${/pptx/i.test(r.kind||'')&&window.ckMarkedCopy?`<button type="button" class="hid-mark">Iezīmēt PowerPoint</button>`:''}</div>`;
+  row.after(box); row.classList.add('on'); box.scrollIntoView({block:'nearest', behavior:'smooth'});
+  const go = () => { if(window.ckOfficeGoto) window.ckOfficeGoto(r, 'Slaids '+h.slide, (h.text||'').slice(0,60), { slide:h.slide }, m||undefined); else openLocation(r, h.slide ? 'Slaids '+h.slide : h.where, (h.text||'').slice(0,60), true); };
+  box.querySelector('.hid-slide')?.addEventListener('click', go);
+  box.querySelector('.hid-mark')?.addEventListener('click', e=>window.ckMarkedCopy(r, e.currentTarget));
+  if(h.slide && window.ckOfficeGoto) go(); // panelī uzreiz atver slaidu
+}
+document.addEventListener('click', e=>{ const b = e.target.closest('.hid-go, .hid-th'); if(!b) return; const row=b.closest('.hid'), card=b.closest('article.card'); if(!row||!card) return; const r = results.find(x=>'card'+x.idx===card.id); if(!r) return; const open = row.nextElementSibling && row.nextElementSibling.classList.contains('hid-open'); if(open){ row.nextElementSibling.remove(); row.classList.remove('on'); return; } showHidden(r, +row.dataset.hi, row); });
