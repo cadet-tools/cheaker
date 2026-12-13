@@ -46,6 +46,7 @@
       // Office kopijā mainās rediģēšanas laiks, revīzija, saglabātājs, datumi un ZIP struktūra — šīs pazīmes panelī nevērtē, lai līmenis būtu stabils
       try { const r = results[results.length - 1]; const VOL = /Rediģēšanas laiks|Ilgs rediģēšanas|saglabāšanas reiž|revīzij|Izveidoja un saglabāja dažādi|Unix sistēmā|Nav saglabāts PowerPoint|ZIP|vienā sekundē|Starp izveidi/i;
         if (r && r.signals) { const drop = r.signals.filter(s => VOL.test(s.t.replace(/<[^>]+>/g, ''))); if (drop.length) { r.signals = r.signals.filter(s => !drop.includes(s)); (r.notes = r.notes || []).push('Office panelī netiek vērtēts (programma to pārraksta): ' + drop.map(s => s.t.replace(/<[^>]+>/g, '')).join('; ') + '. Pilnam vērtējumam — “Pārbaudīt oriģinālo failu”.'); if (typeof verdict === 'function') verdict(r); if (typeof renderAll === 'function') renderAll(); } } } catch (e) { console.warn(e); }
+      setTimeout(buildNav, 400);
       // atzīmē laukus, kurus pārrakstīja pati Office programma
       try { const r = results[results.length - 1], now = Date.now(); if (r && r.meta) r.meta.forEach(row => { if (/^(Mainīts|Pēdējais saglabāja)$/.test(row[1])) { const d = Date.parse(String(row[2]).match(/\((\d{4}-[^)]+)\)/)?.[1] || ''); if (row[1] === 'Pēdējais saglabāja' || (d && Math.abs(now - d) < 15 * 60000)) row[2] = row[2] + ' — iespējams, pārrakstīja Office panelis'; } }); } catch (e) { }
       try { if (typeof renderAll === 'function') renderAll(); } catch (e) { }
@@ -59,6 +60,22 @@
     btn.disabled = false;
   }
   btn.addEventListener('click', run);
+  // Ātrā navigācija pa rezultāta sadaļām — nav jāritina viss panelis
+  const NAV = [[/AI pēdas/, 'Pazīmes'], [/Jautājumi sarunai/, 'Jautājumi'], [/AI vērtējums/, 'AI vērtējums'], [/Valoda un loģika/, 'Valoda'], [/Satura un stila/, 'Stils'], [/Akadēmiskā darba/, 'Atsauces'], [/Kopsavilkums izglītojamajam/, 'Kopsavilkums'], [/Metadati/, 'Metadati'], [/Saturs — teksts/, 'Teksts'], [/Attēli un mediji/, 'Attēli'], [/Tehniskā/, 'Tehniskā']];
+  function buildNav() {
+    const card = [...document.querySelectorAll('article.card')].pop(); if (!card) return;
+    let nav = document.querySelector('.office-nav'); if (!nav) { nav = document.createElement('div'); nav.className = 'office-nav'; (document.querySelector('.office-warn') || bar).after(nav); }
+    const sums = [...card.querySelectorAll('.card-body details > summary')].filter(s => !s.closest('details details'));
+    const items = [];
+    NAV.forEach(([re, label]) => { const s = sums.find(x => re.test(x.textContent)); if (!s) return; const n = (s.textContent.match(/\((\d+)/) || s.textContent.match(/— (\d+)/) || [])[1]; items.push({ s, label, n }); });
+    const level = (card.querySelector('.badge') || {}).textContent || '';
+    nav.innerHTML = `<button type="button" data-top="1" class="${/AUGSTA/.test(level) ? 'hi' : ''}">${level.replace('AI pēdas: ', '') || 'Sākums'}</button>` + items.map((it, k) => `<button type="button" data-k="${k}">${it.label}${it.n ? `<b>${it.n}</b>` : ''}</button>`).join('');
+    nav.onclick = e => { const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.top) { card.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+      const it = items[+b.dataset.k], d = it.s.parentElement; if (!d.open) d.open = true;
+      const off = (bar.offsetHeight || 0) + (nav.offsetHeight || 0) + 6; window.scrollTo({ top: d.getBoundingClientRect().top + scrollY - off, behavior: 'smooth' }); };
+  }
+  window.ckBuildNav = buildNav;
 })();
 
 /* Navigācija Word / PowerPoint: klikšķis uz vietas, attēla, ūdenszīmes vai piezīmēm atver to pašā dokumentā */

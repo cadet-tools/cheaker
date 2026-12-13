@@ -613,8 +613,8 @@ body.loading-files #drop,body.loading-files #btn-folder{opacity:.55;pointer-even
 /* attēlu skatītājs */
 .mfig{cursor:pointer;position:relative}.mfig:hover{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
 .mwhere{position:absolute;top:6px;left:6px;max-width:calc(100% - 12px);font-size:11px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.65);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#mview{position:fixed;inset:0;z-index:10000;background:rgba(10,14,22,.7);display:grid;place-items:center;padding:12px}
-.mv-box{background:var(--card);border-radius:14px;max-width:min(900px,100%);max-height:100%;overflow:auto;padding:12px;width:100%}
+#mview{grid-column:1/-1;flex:1 1 100%;width:100%;margin:2px 0 8px}
+.mv-box{background:var(--card);border:2px solid var(--accent);border-radius:12px;padding:10px;width:100%}
 .mv-hd{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:8px}.mv-hd b{overflow-wrap:anywhere}
 .mv-x{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:4px 10px;cursor:pointer}
 .mv-box img{display:block;max-width:100%;max-height:60vh;margin:0 auto;border-radius:8px}
@@ -671,3 +671,10 @@ html.office-mode,html.office-mode body{overflow-x:clip;max-width:100%}
 .et-h{margin:14px 0 6px;font-size:14px}
 .etx{display:block;margin-top:3px;font-family:var(--font,inherit);font-size:12.5px;line-height:1.4;color:var(--mute);white-space:normal}
 .etgx{flex-basis:100%;font-weight:400;font-size:12.5px;color:var(--mute)}
+.mfig.on{outline:3px solid var(--accent);outline-offset:2px;border-radius:8px}
+
+/* Office panelis: ātrā navigācija pa sadaļām */
+.office-nav{position:sticky;top:41px;z-index:49;display:flex;gap:6px;overflow-x:auto;padding:6px 10px;background:var(--bg,#0f141c);border-bottom:1px solid var(--line);scrollbar-width:thin}
+.office-nav button{flex:none;font:inherit;font-size:12.5px;padding:5px 10px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+.office-nav button b{color:var(--accent);margin-left:3px}
+.office-nav button.hi{border-color:#e5484d}.office-nav button.hi b{color:#e5484d}
