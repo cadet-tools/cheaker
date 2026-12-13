@@ -74,20 +74,28 @@
   }
   btn.addEventListener('click', run);
   // Ātrā navigācija pa rezultāta sadaļām — nav jāritina viss panelis
-  const NAV = [[/AI pēdas/, 'Pazīmes'], [/Slēptie elementi/, 'Slēptie'], [/Avoti un atsauces/, 'Avoti'], [/^\s*Fonti/, 'Fonti'], [/Kā saturs ievietots/, 'Izcelsme'], [/Rakstīšanas vēsture/, 'Vēsture'], [/Jautājumi aizstāvēšanai/, 'Jautājumi'], [/Jautājumi sarunai/, 'Jautājumi'], [/AI vērtējums/, 'AI vērtējums'], [/Valoda un loģika/, 'Valoda'], [/Satura un stila/, 'Stils'], [/Akadēmiskā darba/, 'Atsauces'], [/Kopsavilkums izglītojamajam/, 'Kopsavilkums'], [/Metadati/, 'Metadati'], [/Saturs — teksts/, 'Teksts'], [/Attēli un mediji/, 'Attēli'], [/Tehniskā/, 'Tehniskā']];
+  const NAV = [[/AI pēdas/, 'Pazīmes'], [/Slēptie elementi/, 'Slēptie'], [/Avoti un atsauces/, 'Avoti'], [/^\s*Fonti/, 'Fonti'], [/Kā saturs ievietots/, 'Izcelsme'], [/Rakstīšanas vēsture/, 'Vēsture'], [/Jautājumi aizstāvēšanai/, 'Aizstāvēšana'], [/Jautājumi sarunai/, 'Jautājumi'], [/AI vērtējums/, 'AI vērtējums'], [/Valoda un loģika/, 'Valoda'], [/Satura un stila/, 'Stils'], [/Akadēmiskā darba/, 'Atsauces'], [/Kopsavilkums izglītojamajam/, 'Kopsavilkums'], [/Metadati/, 'Metadati'], [/Saturs — teksts/, 'Teksts'], [/Attēli un mediji/, 'Attēli'], [/Tehniskā/, 'Tehniskā']];
   function buildNav() {
     const card = [...document.querySelectorAll('article.card')].pop(); if (!card) return;
     let nav = document.querySelector('.office-nav'); if (!nav) { nav = document.createElement('div'); nav.className = 'office-nav'; (document.querySelector('.office-warn') || bar).after(nav); }
     const sums = [...card.querySelectorAll('.card-body details > summary')].filter(s => !s.closest('details details'));
     const items = [];
-    NAV.forEach(([re, label]) => { const s = sums.find(x => re.test(x.textContent)); if (!s) return; const n = (s.textContent.match(/\((\d+)/) || s.textContent.match(/— (\d+)/) || [])[1]; items.push({ s, label, n }); });
+    NAV.forEach(([re, label]) => { const s = sums.find(x => re.test(x.textContent)); if (!s || items.some(i => i.s === s)) return; const n = (s.textContent.match(/\((\d+)/) || s.textContent.match(/— (\d+)/) || [])[1]; items.push({ s, label, n }); });
+    items.sort((a, b2) => (a.s.compareDocumentPosition(b2.s) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1); // tādā secībā kā lapā
     const level = (card.querySelector('.badge') || {}).textContent || '';
     nav.innerHTML = `<button type="button" data-top="1" class="${/AUGSTA/.test(level) ? 'hi' : ''}">${level.replace('AI pēdas: ', '') || 'Sākums'}</button>` + items.map((it, k) => `<button type="button" data-k="${k}">${it.label}${it.n ? `<b>${it.n}</b>` : ''}</button>`).join('');
     nav.onclick = e => { const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.top) { card.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
-      const it = items[+b.dataset.k], d = it.s.parentElement; if (!d.open) d.open = true;
-      const off = (bar.offsetHeight || 0) + (nav.offsetHeight || 0) + 6; window.scrollTo({ top: d.getBoundingClientRect().top + scrollY - off, behavior: 'smooth' }); };
+      const go = el => window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + scrollY - stickBottom() - 6), behavior: 'smooth' });
+      if (b.dataset.top) { go(card); return; }
+      const it = items[+b.dataset.k], d = it.s.parentElement; window.__navT = d; if (!d.open) d.open = true;
+      go(d); };
+    fitSticky();
   }
+  // Lipīgās joslas: navigācija sākas tieši zem joslas (josla šaurā panelī var būt 2 rindās), un ritināšana ņem vērā abu īsto augstumu
+  function stickBottom() { let m = 0; document.querySelectorAll('.office-bar, .office-warn, .office-nav').forEach(el => { if (!el.offsetHeight) return; const s = getComputedStyle(el); if (s.position !== 'sticky' && s.position !== 'fixed') return; m = Math.max(m, el.getBoundingClientRect().bottom); }); return m || (bar.offsetHeight || 0); }
+  function fitSticky() { const nav = document.querySelector('.office-nav'); const h = bar.offsetHeight || 0; if (nav) nav.style.top = h + 'px'; document.documentElement.style.setProperty('--ck-stick', (h + (nav ? nav.offsetHeight : 0) + 8) + 'px'); }
+  try { new ResizeObserver(fitSticky).observe(bar); } catch (e) { } addEventListener('resize', fitSticky);
+  window.ckStickBottom = stickBottom;
   window.ckBuildNav = buildNav;
 })();
 
