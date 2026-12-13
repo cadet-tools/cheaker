@@ -154,6 +154,17 @@ function scanText(r){
   // Kirilica latīņu vārdā (jaukts raksts) — kopēšanas pazīme
   const mixed=[]; for(const p of parts){ const re=/[A-Za-zĀ-ž]+[Ѐ-ӿ]+[A-Za-zĀ-ž]*|[Ѐ-ӿ]+[A-Za-zĀ-ž]+/g; let m; while((m=re.exec(p.text))&&mixed.length<6){ if(/[a-zā-ž]/i.test(m[0])) mixed.push(`<span class="evl" data-where="${esc(p.where)}"><a class="goto" title="Atvērt šo vietu darbā">[${esc(p.where)}]</a> ${snippet(p.text,m.index,m[0].length)}</span>`); } }
   if(mixed.length) addSig(r,'low','Kirilicas burti latviešu vārdā', 'Vārdā sajaukti latīņu un krievu burti (piem., “patriotismа”). Tas rodas, rakstot ar krievu tastatūru vai kopējot no krieviska avota — nav AI pierādījums.', mixed.join('\n'));
+  // Turnitin stila “karodziņi”: aizvietoti burti (grieķu, armēņu) un neredzamas rakstzīmes
+  { const rep=[], inv=[]; let invN=0;
+    for(const p of parts){
+      const re=/[A-Za-zĀ-ž]*[Ͱ-Ͽ\u0530-\u058F][A-Za-zĀ-ž\u0370-\u03FF\u0530-\u058F]*/g; let m;
+      while((m=re.exec(p.text)) && rep.length<6){ if(/[A-Za-zĀ-ž]/.test(m[0]) || /[\u0530-\u058F]/.test(m[0])) rep.push(`<span class="evl" data-where="${esc(p.where)}"><a class="goto" title="Atvērt šo vietu darbā">[${esc(p.where)}]</a> ${esc(m[0])} — ${[...m[0]].filter(ch=>/[\u0370-\u03FF\u0530-\u058F]/.test(ch)).map(ch=>'U+'+ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(', ')}</span>`); }
+      const ir=/[A-Za-zĀ-ž0-9][\u200B-\u200D\u2060\uFEFF\u00AD\u180E][A-Za-zĀ-ž0-9]/g; let k;
+      while((k=ir.exec(p.text))){ invN++; if(inv.length<5) inv.push(`<span class="evl" data-where="${esc(p.where)}"><a class="goto" title="Atvērt šo vietu darbā">[${esc(p.where)}]</a> ${esc(p.text.slice(Math.max(0,k.index-15),k.index+16).replace(/[\u200B-\u200D\u2060\uFEFF\u00AD\u180E]/g,'⟦·⟧'))}</span>`); }
+    }
+    if(rep.length) addSig(r,'med','Aizvietoti burti (grieķu / armēņu)', 'Latīņu burti aizstāti ar vizuāli identiskiem citu alfabētu burtiem — tā mēģina apiet plaģiāta pārbaudi (Turnitin to sauc “Replaced characters”).', rep.join('\n'));
+    if(invN>=2) addSig(r,'med',`Neredzamas rakstzīmes vārdu vidū (${invN})`, 'Nulles platuma atstarpes vai mīkstās defises vārdu iekšpusē — neredz, bet tās “salauž” vārdus, lai teksts nesakristu ar avotu. Var rasties arī, kopējot no tīmekļa.', inv.join('\n'));
+  }
   r.text = parts.map(p=>p.text).join('\n');
 }
 
@@ -256,6 +267,7 @@ async function analyzeOOXML(r, u8){
 
   // --- saturs
   if(type==='pptx') await pptxContent(r, zip, read);
+  if(type==='pptx'||type==='docx') await commentScan(r, zip, read);
   else if(type==='docx') await docxContent(r, zip, read);
   else if(type==='xlsx'){ try{ const wb=XLSX.read(u8,{type:'array'}); wb.SheetNames.forEach(n=>r.units.push({label:'Lapa: '+n, text:XLSX.utils.sheet_to_csv(wb.Sheets[n]).split('\n').slice(0,300).join('\n')})); }catch(e){ r.notes.push('Excel saturu neizdevās nolasīt: '+e.message); } }
 
@@ -355,13 +367,18 @@ async function pptxContent(r, zip, read){
         const fillColor = spPr ? clr([...spPr.children].find(c=>c.localName==='solidFill')) : '';
         const alphaEl = (spPr && spPr.getElementsByTagNameNS('*','alpha')[0]) || el.getElementsByTagNameNS('*','alphaModFix')[0];
         const alpha = alphaEl ? (+alphaEl.getAttribute('val')||+alphaEl.getAttribute('amt')||0)/1000 : 100;
-        return { kind, name: nv&&nv.getAttribute('name')||'', id: nv&&nv.getAttribute('id')||'', hidden: nv&&nv.getAttribute('hidden')==='1', path, text, fill, z: zOrder.indexOf(el), minSz: minSz<99999 ? minSz/100 : 0, txtColors, fillColor, alpha, ...b };
+        // fonti pa rakstzīmēm (tēmas fonti +mj-lt / +mn-lt atrisina vēlāk)
+        const fonts = {}, langs = {}; const isTitle = /title|ctrTitle/i.test((el.getElementsByTagNameNS('*','ph')[0]||{getAttribute:()=>''}).getAttribute('type')||'');
+        const lstLat = el.getElementsByTagNameNS('*','lstStyle')[0] && el.getElementsByTagNameNS('*','lstStyle')[0].getElementsByTagNameNS('*','latin')[0];
+        [...el.getElementsByTagNameNS('*','r')].forEach(run=>{ const tx=[...run.getElementsByTagNameNS('*','t')].map(x=>x.textContent).join(''); if(!tx.trim()) return; const rp=[...run.children].find(c=>c.localName==='rPr'); const lat = rp && [...rp.children].find(c=>c.localName==='latin');
+          const f = (lat && lat.getAttribute('typeface')) || (lstLat && lstLat.getAttribute('typeface')) || (isTitle ? '+mj-lt' : '+mn-lt'); fonts[f]=(fonts[f]||0)+tx.length; const lg=(rp&&rp.getAttribute('lang'))||'?'; langs[lg]=(langs[lg]||0)+tx.length; });
+        return { kind, name: nv&&nv.getAttribute('name')||'', id: nv&&nv.getAttribute('id')||'', hidden: nv&&nv.getAttribute('hidden')==='1', path, text, fill, z: zOrder.indexOf(el), minSz: minSz<99999 ? minSz/100 : 0, txtColors, fillColor, alpha, fonts, langs, cid: !!(nv && nv.parentNode && nv.getElementsByTagNameNS('*','creationId')[0]), ...b };
       }).filter(Boolean);
       const pics = [...sd.getElementsByTagNameNS('*','pic')].map(pc=>{ const nv=pc.getElementsByTagNameNS('*','cNvPr')[0], bl=pc.getElementsByTagNameNS('*','blip')[0], xf=pc.getElementsByTagNameNS('*','xfrm')[0], off=xf&&xf.getElementsByTagNameNS('*','off')[0], ext=xf&&xf.getElementsByTagNameNS('*','ext')[0];
         const rid = bl && (bl.getAttributeNS(R_NS,'embed')||bl.getAttribute('r:embed')); const rel = rels.find(x=>x.id===rid);
         const svg = [...pc.getElementsByTagNameNS('*','svgBlip')].length>0, crop = pc.getElementsByTagNameNS('*','srcRect')[0];
         return { path: rel ? resolvePath(sp,rel.target) : '', name: nv&&nv.getAttribute('name')||'', alt: nv&&nv.getAttribute('descr')||'', title: nv&&nv.getAttribute('title')||'', svg, cropped: !!(crop && [...crop.attributes].some(a=>+a.value)),
-          x: off?cm(off.getAttribute('x')):null, y: off?cm(off.getAttribute('y')):null, w: ext?cm(ext.getAttribute('cx')):null, h: ext?cm(ext.getAttribute('cy')):null, video: [...pc.getElementsByTagNameNS('*','videoFile')].length>0 }; });
+          x: off?cm(off.getAttribute('x')):null, y: off?cm(off.getAttribute('y')):null, w: ext?cm(ext.getAttribute('cx')):null, h: ext?cm(ext.getAttribute('cy')):null, video: [...pc.getElementsByTagNameNS('*','videoFile')].length>0, cid: !!(nv && nv.getElementsByTagNameNS('*','creationId')[0]), dpi: pc.getElementsByTagNameNS('*','useLocalDpi').length>0 }; });
       const sps = [...sd.getElementsByTagNameNS('*','sp')], txt = sps.filter(s=>s.getElementsByTagNameNS('*','txBody')[0] && (s.textContent||'').trim()).length;
       const gfs = [...sd.getElementsByTagNameNS('*','graphicData')].map(g=>g.getAttribute('uri')||'');
       r.slideInfo = r.slideInfo || {}; r.slideInfo[i] = { layout: layName, pics: pics.length, svg: pics.filter(p=>p.svg).length, text: txt, shapes: sps.length,
@@ -503,6 +520,7 @@ async function docxContent(r, zip, read){
   const cx = await read('word/comments.xml'); if(cx){ [...xml(cx).getElementsByTagNameNS(NS_W,'comment')].forEach(e=>{ const a=e.getAttributeNS(NS_W,'author')||e.getAttribute('w:author'); if(a) authors.add(a+' (komentārs)'); }); }
   const people = await read('word/people.xml'); if(people){ [...xml(people).getElementsByTagNameNS('*','person')].forEach(e=>authors.add((e.getAttributeNS('*','author')||e.getAttribute('w15:author'))+' (people.xml)')); }
   if(authors.size) addMeta(r,'Saturs','Labojumu/komentāru autori',[...authors].join(', '));
+
   // rsid — saglabāšanas sesijas
   const st = await read('word/settings.xml');
   if(st){ const n = (st.match(/<w:rsid w:val=/g)||[]).length + (st.match(/<w:rsidRoot /g)||[]).length;
@@ -767,6 +785,10 @@ async function analyzeFile(file){
       }
     }
   }catch(e){ console.warn('akadēmiskā pārbaude', e); }
+  // Avotu pārbaude ([1] atsauces, saites, attēlu paraksti)
+  try{ if(window.analyzeSources && !r.isLink && !r.acad){ r.srcs = analyzeSources(r); sourceSignals(r); } }catch(e){ console.warn('avoti', e); }
+  try{ fontAnalysis(r); }catch(e){ console.warn('fonti', e); }
+  try{ originAnalysis(r); }catch(e){ console.warn('izcelsme', e); }
   r.hashes.md5 = md5(buf); r.hashes.sha1 = await sha('SHA-1',buf); r.hashes.sha256 = await sha('SHA-256',buf);
   verdict(r);
   try{ const qg = qGroupsFor(r); const f=r.facts||{}; const L=r.lab;
@@ -1175,6 +1197,9 @@ function renderCard(r){
       <div class="score">punkti ${r.score} · augstas ${counts('high')} · vidējas ${counts('med')} · zemas ${counts('low')} · patstāvīga darba ${counts('ok')}</div>
       ${r.notes.map(n=>`<p class="hint">${I('alert','il')} ${esc(n)}</p>`).join('')}
       ${hiddenHtml(r)}
+      ${srcHtml(r)}
+      ${originHtml(r)}
+      ${fontHtml(r)}
       <details open><summary>AI pēdas un pazīmes <span class="cnt">(${sigs.length}${oks.length?' + '+oks.length+' patstāvīga darba':''})</span></summary>${sigHtml}</details>
       ${r.isLink?'':renderQBox(r)}
       ${r.acad&&window.ACAD?`<details class="acadbox"><summary>${I('chart','sm')} Akadēmiskā darba pārbaude <span class="cnt">— ${r.acad.cites} atsauces · ${r.acad.refsCount} avoti${r.acad.orphan.length?' · <span class="badc">'+r.acad.orphan.length+' bez avota</span>':''}</span></summary>${ACAD.html(r.acad)}</details>`:''}
@@ -1412,7 +1437,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.16.0 · 2026-12-13';
+const VERSION = '2.18.0 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1708,7 +1733,7 @@ function showSlideMap(r, slide, opts){
 window.ckShowSlideMap = showSlideMap;
 
 /* Slēptie elementi: atsevišķa sadaļa ar “Rādīt” */
-const HID_T = { hidden:['Paslēpts','#e5484d'], outside:['Ārpus slaida','#e5484d'], covered:['Nosegts','#e5484d'], tiny:['Ļoti mazs','#f59e0b'], transparent:['Caurspīdīgs','#f59e0b'], samecolor:['Fona krāsā','#e5484d'], hiddenslide:['Slēpts slaids','#f59e0b'], unused:['Neizmantots','#8b95a5'], unusedlayout:['Sagataves atlikums','#8b95a5'], hiddentext:['Slēpts teksts','#e5484d'] };
+const HID_T = { comment:['Komentārs','#3b82f6'], alttext:['Alt teksts','#f59e0b'], tag:['Tags','#f59e0b'], hidden:['Paslēpts','#e5484d'], outside:['Ārpus slaida','#e5484d'], covered:['Nosegts','#e5484d'], tiny:['Ļoti mazs','#f59e0b'], transparent:['Caurspīdīgs','#f59e0b'], samecolor:['Fona krāsā','#e5484d'], hiddenslide:['Slēpts slaids','#f59e0b'], unused:['Neizmantots','#8b95a5'], unusedlayout:['Sagataves atlikums','#8b95a5'], hiddentext:['Slēpts teksts','#e5484d'] };
 function hiddenHtml(r){
   const H = r.hidden || []; if(!H.length) return '';
   const th = h => { if(h.kind!=='pic' || !h.path) return ''; const m=(r.media||[]).find(x=>x.path===h.path); return m&&m.url ? `<img src="${m.url}" alt="">` : ''; };
@@ -1736,3 +1761,135 @@ function showHidden(r, k, row){
   if(h.slide && window.ckOfficeGoto) go(); // panelī uzreiz atver slaidu
 }
 document.addEventListener('click', e=>{ const b = e.target.closest('.hid-go, .hid-th'); if(!b) return; const row=b.closest('.hid'), card=b.closest('article.card'); if(!row||!card) return; const r = results.find(x=>'card'+x.idx===card.id); if(!r) return; const open = row.nextElementSibling && row.nextElementSibling.classList.contains('hid-open'); if(open){ row.nextElementSibling.remove(); row.classList.remove('on'); return; } showHidden(r, +row.dataset.hi, row); });
+
+/* Avotu sadaļa */
+function srcHtml(r){
+  const S = r.srcs; if(!S) return '';
+  const Q = { good:['#22a06b','uzticams'], ok:['#3b82f6','pieņemams'], mid:['#f59e0b','pārbaudi'], bad:['#e5484d','nederīgs'] };
+  const lv = l => l==='atbilst' ? '<span class="src-m ok">atbilst</span>' : l==='daļēji' ? '<span class="src-m mid">daļēji</span>' : '<span class="src-m bad">nav kopīgu vārdu</span>';
+  const row = (e,k) => `<div class="src" data-si="${k}"><div class="src-h">${e.n?`<b class="src-n">[${e.n}]</b>`:e.kind==='credit'?'<b class="src-n">foto</b>':'<b class="src-n">saite</b>'}
+      <span class="src-t" style="background:${Q[e.type.q][0]}">${esc(e.type.t)}</span>${e.url?`<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.type.h||e.url)}</a>`:''}</div>
+    <div class="src-x">${esc(e.text.slice(0,220))}</div>
+    <div class="src-w">${e.where?`atrodas: ${esc(e.where)}`:''}${e.citedIn&&e.citedIn.length?` · citēts: ${esc(e.citedIn.join(', '))}`:e.n?' · <b class="bad-t">tekstā nav citēts</b>':''}${e.type.d?' · '+esc(e.type.d):''}</div>
+    ${(e.match||[]).length?`<div class="src-w">${e.match.slice(0,3).map(m=>`${lv(m.level)}${m.ctx?` <span class="evl" data-where="${esc(m.where)}"><a class="goto">[${esc(m.where)}]</a> ${esc(m.ctx.slice(0,110))}</span>`:''}`).join('<br>')}</div>`:''}
+    ${e.issues.length?`<div class="src-i">⚠ ${esc(e.issues.join(' · '))}</div>`:''}
+    ${e.url && /wiki(pedia|media)\.org/.test(e.url) ? `<button type="button" class="src-an">Analizēt avotu</button><div class="src-res"></div>`:''}</div>`;
+  return `<details class="srcbox" ${S.orphan.length||S.entries.some(e=>e.type.q==='bad')?'open':''}><summary>${I('link','sm')} Avoti un atsauces <span class="cnt">(${S.entries.filter(e=>e.kind==='list').length} sarakstā · ${S.cites.length} atsauces [n] · ${S.entries.filter(e=>e.kind!=='list').length} citas saites)</span></summary>
+    ${S.orphan.length?`<p class="src-i">⚠ Atsauces bez avota: ${S.orphan.map(o=>`[${o.n}] (${esc(o.where.join(', '))})`).join(', ')}</p>`:''}
+    ${S.uncited.length?`<p class="hint">Sarakstā, bet tekstā nav citēti: ${S.uncited.map(e=>'['+e.n+']').join(', ')}</p>`:''}
+    ${S.cites.length && !S.hasList?'<p class="src-i">⚠ Ir atsauces [n], bet nav avotu slaida.</p>':''}
+    <div class="src-list">${S.entries.map(row).join('')}</div>
+    <p class="hint">Atbilstība ir aptuvena: salīdzina vārdus teikumā pie atsauces ar avota nosaukumu un saiti. Wikipedia un Wikimedia Commons avotiem “Analizēt avotu” nolasa īsto kopsavilkumu, autoru un licenci.</p></details>`;
+}
+document.addEventListener('click', async e=>{
+  const b = e.target.closest('.src-an'); if(!b) return;
+  const card=b.closest('article.card'), r=results.find(x=>'card'+x.idx===card.id), k=+b.closest('.src').dataset.si, en=r&&r.srcs.entries[k], out=b.nextElementSibling; if(!en) return;
+  b.disabled=true; out.textContent='Nolasa…';
+  try{ const w = await wikiCheck(en); out.innerHTML = `${w.thumb?`<img src="${esc(w.thumb)}" alt="">`:''}<b>${esc(w.title||'')}</b>${w.author?`<div>Autors: ${esc(w.author)}</div>`:''}${w.license?`<div>Licence: ${esc(w.license)}</div>`:''}${w.desc?`<div class="hint">${esc(w.desc)}</div>`:''}${(w.checks||[]).map(c=>`<div>${esc(c)}</div>`).join('')}`; }
+  catch(err){ out.textContent = 'Neizdevās: '+err.message; }
+  b.disabled=false;
+});
+
+/* Fontu analīze: kurš teksts rakstīts ar kuru fontu (dizaina/AI fonts pret PowerPoint/Word noklusējumu) */
+const DEFAULT_FONTS = /^(Calibri|Calibri Light|Aptos|Aptos Display|Aptos Narrow|Arial|Times New Roman|Cambria|Segoe UI)$/i;
+function fontAnalysis(r){
+  const S = r.slideShapes; if(!S || !Object.keys(S).length) return;
+  const D = r.design || {}, res = f => f==='+mj-lt' ? (D.major||'tēmas virsrakstu fonts') : f==='+mn-lt' ? (D.minor||'tēmas teksta fonts') : f;
+  const tot = {}, blocks = {};
+  Object.entries(S).forEach(([n,arr])=>(arr||[]).forEach(s=>Object.entries(s.fonts||{}).forEach(([f,c])=>{ const F=res(f); tot[F]=(tot[F]||0)+c; (blocks[F]=blocks[F]||[]).push({ slide:+n, name:s.name, text:s.text, chars:c, theme: f.startsWith('+') }); })));
+  const all = Object.values(tot).reduce((a,b)=>a+b,0); if(!all) return;
+  const list = Object.entries(tot).sort((a,b)=>b[1]-a[1]).map(([f,c])=>({ f, c, p: Math.round(c/all*100), def: DEFAULT_FONTS.test(f), blocks: blocks[f] }));
+  r.fonts = { list, all, theme: [D.major, D.minor].filter(Boolean) };
+  const main = list[0], defs = list.filter(x=>x.def && x!==main && x.c>=15), designNonDef = list.filter(x=>!x.def && x.c>=15);
+  if(designNonDef.length && defs.length){
+    const d = defs[0];
+    addSig(r,'low',`Jaukti fonti: “${designNonDef[0].f}” un “${d.f}”`, `Prezentācijas dizains veidots ar fontu “${designNonDef[0].f}” (${designNonDef[0].p}% teksta), bet daļa teksta ir ar ${d.f} (${d.p}%) — PowerPoint noklusējuma fontu. Šie teksti, visticamāk, pievienoti vai pārrakstīti vēlāk pašā PowerPoint — salīdzini tos ar pārējo saturu.`, esc(d.blocks.slice(0,8).map(b=>`[Slaids ${b.slide}] ${b.name}: “${(b.text||'').slice(0,60)}”`).join('\n')));
+  }
+}
+function fontHtml(r){
+  const F = r.fonts; if(!F || F.list.length<1) return '';
+  return `<details class="fontbox"><summary>${I('edit','sm')} Fonti <span class="cnt">(${F.list.map(x=>`${esc(x.f)} ${x.p}%`).join(' · ')})</span></summary>
+    <p class="hint">Kurš teksts rakstīts ar kuru fontu. Ja dizains (vai AI rīks) lietojis vienu fontu, bet daļa teksta ir ar PowerPoint noklusējumu (Calibri, Aptos, Arial), tie bieži ir paša vēlāk pievienoti vai labotie teksti.</p>
+    ${F.list.map(x=>`<div class="font-row"><div class="font-h"><b style="font-family:'${esc(x.f)}',sans-serif">${esc(x.f)}</b> <span class="hid-chip" style="background:${x.def?'#3b82f6':'#8b5cf6'}">${x.def?'PowerPoint/Office noklusējums':'dizaina / sagataves fonts'}</span> <span class="cnt">${x.p}% · ${x.c} zīmes</span></div>
+      <div class="font-bar"><i style="width:${x.p}%;background:${x.def?'#3b82f6':'#8b5cf6'}"></i></div>
+      <details><summary class="hint">Teksti ar šo fontu (${x.blocks.length})</summary>${x.blocks.slice(0,40).map(b=>`<div class="font-b"><span class="evl" data-where="Slaids ${b.slide}"><a class="goto">[Slaids ${b.slide}]</a> <mark>${esc((b.text||'').slice(0,40))}</mark>${esc((b.text||'').slice(40,120))}</span></div>`).join('')}</details></div>`).join('')}
+  </details>`;
+}
+
+/* Kā saturs nonācis prezentācijā: ievietots no faila, ielīmēts (Ctrl+V), kopēts no citas prezentācijas, valodas atzīme */
+function originAnalysis(r){
+  if(!r.slideShapes || !Object.keys(r.slideShapes).length) return;
+  const out = [];
+  // attēli
+  Object.entries(r.picInfo||{}).forEach(([path, uses])=>{
+    const md = (r.media||[]).find(m=>m.path===path), F = md && md.info && md.info.fields || {}, p = uses[0];
+    const ext = (path.split('.').pop()||'').toLowerCase(), keys = Object.keys(F).join(' ');
+    const camera = /Make|Model|DateTimeOriginal|GPS/i.test(keys), anyMeta = Object.keys(F).length > 3;
+    const fname = /\.(jpe?g|png|gif|webp|heic|bmp|tiff?)\b/i.test(p.alt||'') ? p.alt : '';
+    let how, why, lvl='info';
+    if(fname){ how='Ievietots no faila'; why=`aprakstā palicis faila nosaukums “${fname}”`; }
+    else if(camera){ how='Ievietots no faila (oriģināls foto)'; why='saglabāti kameras EXIF dati'; }
+    else if(ext==='png' && !anyMeta){ how='Visticamāk ielīmēts (Ctrl+V vai ekrānuzņēmums)'; why='PNG bez metadatiem — tā PowerPoint saglabā starpliktuves attēlus'; lvl='low'; }
+    else if(/jpe?g/.test(ext) && !anyMeta){ how='Kopēts no tīmekļa vai saspiests'; why='JPEG bez EXIF datiem'; }
+    else { how='Nav nosakāms'; why='metadati daļēji'; }
+    if(p.alt && !fname && /^(A |An |Image of|Picture of|Attēls, kurā)/i.test(p.alt)) why += `; alternatīvais teksts ģenerēts automātiski (“${p.alt.slice(0,50)}”)`;
+    out.push({ kind:'Attēls', where: uses.map(u=>'Slaids '+u.slide).filter((v,i,a)=>a.indexOf(v)===i).join(', '), name: p.name+' · '+path.split('/').pop(), how, why, lvl, thumb: md && md.url });
+  });
+  // formas: creationId (PowerPoint 365 to liek katrai jaunai formai) un valoda
+  const all = Object.entries(r.slideShapes).flatMap(([n,S])=>(S||[]).map(s=>({...s, slide:+n})));
+  const withCid = all.filter(s=>s.cid).length;
+  if(withCid && withCid < all.length){
+    all.filter(s=>!s.cid && (s.text||'').trim()).slice(0,20).forEach(s=>out.push({ kind:'Forma', where:'Slaids '+s.slide, name:s.name, how:'Ielīmēts / izveidots ar citu rīku', why:'nav PowerPoint 365 izveides ID, kas ir citām formām', lvl:'low', text:s.text }));
+  }
+  const L = {}; all.forEach(s=>Object.entries(s.langs||{}).forEach(([l,c])=>{ (L[l]=L[l]||{c:0,sh:[]}).c+=c; L[l].sh.push(s); }));
+  const lvText = /[āčēģīķļņšūž]/i.test(r.text||'');
+  if(lvText) Object.entries(L).filter(([l])=>/^(en|ru|de)-/i.test(l)).forEach(([l,v])=>v.sh.filter(s=>/[āčēģīķļņšūž]/i.test(s.text||'')).slice(0,12).forEach(s=>out.push({ kind:'Teksts', where:'Slaids '+s.slide, name:s.name, how:`Ielīmēts ar avota formatējumu (valoda ${l})`, why:'latviešu teksts atzīmēts kā citas valodas — tā notiek, ielīmējot no ChatGPT, tīmekļa vai angliskas sagataves', lvl:'low', text:s.text })));
+  r.origin = out;
+  const pasted = out.filter(o=>o.lvl==='low');
+  if(pasted.filter(o=>o.kind==='Teksts').length) addSig(r,'low',`Teksts ielīmēts ar citas valodas atzīmi (${pasted.filter(o=>o.kind==='Teksts').length})`, 'Latviešu tekstam ir angļu (vai citas) valodas atzīme. Rakstot pašam PowerPoint, valoda ir latviešu; citas valodas atzīme paliek, ielīmējot no AI tērzēšanas, tīmekļa vai angliskas sagataves.', esc(pasted.filter(o=>o.kind==='Teksts').slice(0,6).map(o=>`[${o.where}] ${o.name}: “${(o.text||'').slice(0,60)}” — ${o.how}`).join('\n')));
+}
+function originHtml(r){
+  const O = r.origin; if(!O || !O.length) return '';
+  const cnt = k => O.filter(o=>o.how.startsWith(k)).length;
+  return `<details class="fontbox"><summary>${I('list','sm')} Kā saturs ievietots <span class="cnt">(${O.length} elementi · no faila ${cnt('Ievietots')} · ielīmēti ${O.filter(o=>/ielīmēt|Ielīmēt/.test(o.how)).length})</span></summary>
+    <p class="hint">Office neglabā tiešu ierakstu “Insert” vai “Copy”, bet pēdas paliek: faila nosaukums aprakstā, kameras dati, PNG bez metadatiem (starpliktuve), valodas atzīme, PowerPoint 365 izveides ID. Tās ir norādes, ne pierādījums.</p>
+    ${O.map(o=>`<div class="font-row"><div class="font-h">${o.thumb?`<img src="${o.thumb}" alt="" style="width:44px;height:32px;object-fit:cover;border-radius:4px">`:''}<b>${esc(o.kind)}</b> <span class="hid-chip" style="background:${o.lvl==='low'?'#f59e0b':'#3b82f6'}">${esc(o.how)}</span></div>
+      <div class="src-w"><span class="evl" data-where="${esc(o.where.split(',')[0])}"><a class="goto">[${esc(o.where)}]</a> ${o.text?`<mark>${esc(o.text.slice(0,40))}</mark>`:''}</span> ${esc(o.name)}</div><div class="src-w">${esc(o.why)}</div></div>`).join('')}
+  </details>`;
+}
+
+async function commentScan(r, zip, read){
+  // Komentāri un “neredzams” teksts (komentāri, atrisinātie komentāri, alternatīvais teksts, tagi)
+  const NS_W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  try{
+    r.hidden = r.hidden || []; const HC = r.hidden, txtOf = el => [...el.getElementsByTagNameNS('*','t')].map(x=>x.textContent).join(' ').replace(/\s+/g,' ').trim() || (el.getElementsByTagNameNS('*','text')[0]||{}).textContent || '';
+    const slideNoOf = {}; (r.slidePaths||[]).forEach((p,i)=>slideNoOf[p]=i+1);
+    const relSlide = async cpath => { // kurš slaids atsaucas uz šo komentāru failu
+      for(const [p,n] of Object.entries(slideNoOf)){ const rx = await read(p.replace(/slides\/(slide\d+\.xml)$/,'slides/_rels/$1.rels')); if(rx && rx.includes(cpath.split('/').pop())) return n; } return 0; };
+    // PowerPoint: klasiskie un modernie komentāri
+    const A = {}; for(const ap of ['ppt/commentAuthors.xml','ppt/authors.xml']){ const ax=await read(ap); if(ax) [...xml(ax).getElementsByTagNameNS('*', ap.includes('commentAuthors')?'cmAuthor':'author')].forEach(e=>A[e.getAttribute('id')]=e.getAttribute('name')); }
+    for(const p of Object.keys(zip.files).filter(p=>/^ppt\/comments\/.*\.xml$/.test(p))){
+      const x = xml(await read(p)), n = await relSlide(p), hidSl = n && (r.hiddenSlides||[]).includes(n);
+      [...x.getElementsByTagNameNS('*','cm')].forEach(c=>{ const tx = txtOf(c); if(!tx) return; const who = A[c.getAttribute('authorId')]||'nezināms';
+        const replies = [...c.getElementsByTagNameNS('*','reply')].map(rp=>(A[rp.getAttribute('authorId')]||'?')+': '+txtOf(rp)).join(' | ');
+        HC.push({ type:'comment', kind:'text', name:'Komentārs — '+who, why: (c.getAttribute('status')==='resolved'?'atrisināts (paslēpts) komentārs':'komentārs')+(hidSl?' slēptā slaidā':''), text: tx+(replies?' ↳ '+replies:''), slide:n, file:(r.slidePaths||[])[n-1], where: n?'Slaids '+n:'Prezentācija' }); });
+    }
+    // Word: atrisinātie komentāri
+    const cx2 = await read('word/comments.xml'), ce = await read('word/commentsExtended.xml');
+    if(cx2){ const done = new Set(); if(ce) [...xml(ce).getElementsByTagNameNS('*','commentEx')].forEach(e=>{ if((e.getAttributeNS('*','done')||e.getAttribute('w15:done'))==='1') done.add(e.getAttributeNS('*','paraId')||e.getAttribute('w15:paraId')); });
+      [...xml(cx2).getElementsByTagNameNS(NS_W,'comment')].forEach(c=>{ const tx=txtOf(c); if(!tx) return; const pid=[...c.getElementsByTagNameNS(NS_W,'p')].map(p=>p.getAttributeNS('*','paraId')||p.getAttribute('w14:paraId')).pop();
+        HC.push({ type:'comment', kind:'text', name:'Komentārs — '+(c.getAttributeNS(NS_W,'author')||c.getAttribute('w:author')||'?'), why: done.has(pid)?'atrisināts (paslēpts) komentārs':'komentārs', text:tx, where:'Dokuments' }); }); }
+    // Alternatīvais teksts un nosaukumi (neredzami uz slaida / lapas)
+    for(const p of Object.keys(zip.files).filter(p=>/^(ppt\/(slides|slideLayouts|slideMasters)\/[^/]+\.xml|word\/document\.xml)$/.test(p))){
+      const x = xml(await read(p)), n = slideNoOf[p]||0;
+      [...x.getElementsByTagNameNS('*','cNvPr'), ...x.getElementsByTagNameNS('*','docPr')].forEach(e=>{ const d=(e.getAttribute('descr')||'').trim(), ti=(e.getAttribute('title')||'').trim(); const v=[d,ti].filter(Boolean).join(' · ');
+        if(v.length<4 || /\.(jpe?g|png|gif|svg|emf|wmf)$/i.test(v) || /^(A |An |Attēls, kurā|Picture \d|Image \d)/i.test(v)) return;
+        HC.push({ type:'alttext', kind:'text', name:e.getAttribute('name')||'Elements', why:'teksts paslēpts alternatīvajā tekstā (Alt Text)', text:v, slide:n, file:p, where: n?'Slaids '+n:p.startsWith('word')?'Dokuments':'Sagatave' }); });
+    }
+    // Tagi (p:tags) un custXml — vieta, kur rīki un cilvēki glabā neredzamu tekstu
+    for(const p of Object.keys(zip.files).filter(p=>/^ppt\/tags\/.*\.xml$/.test(p))){ const x=xml(await read(p)); [...x.getElementsByTagNameNS('*','tag')].forEach(g=>{ const v=g.getAttribute('val')||''; if(/[a-zāčēģīķļņšūž]{3,}\s+[a-zāčēģīķļņšūž]{3,}/i.test(v)) HC.push({ type:'tag', kind:'text', name:'Tags '+g.getAttribute('name'), why:'neredzams teksts tagā', text:v.slice(0,300), where:'Prezentācija' }); }); }
+    const cm = HC.filter(h=>h.type==='comment'), at = HC.filter(h=>h.type==='alttext'||h.type==='tag');
+    if(cm.length) addSig(r, cm.some(c=>/ChatGPT|Copilot|Gemini|Claude|AI\b/i.test(c.name+c.text))?'high':'info', `Komentāri failā (${cm.length})`, 'Komentāri nav redzami slaidā vai drukā, bet saglabājas failā — tajos var būt sarakste, uzdevums vai AI atbildes.', esc(cm.slice(0,6).map(c=>`[${c.where}] ${c.name}: ${c.text.slice(0,90)}`).join('\n')));
+    if(at.length) addSig(r,'low',`Teksts paslēpts alternatīvajā tekstā vai tagos (${at.length})`, 'Alt teksts un tagi slaidā nav redzami. Garš saturīgs teksts tur parasti ir no AI rīka vai apzināti paslēpts.', esc(at.slice(0,6).map(c=>`[${c.where}] ${c.name}: ${c.text.slice(0,90)}`).join('\n')));
+  }catch(e){ console.warn('komentāri', e); }
+}

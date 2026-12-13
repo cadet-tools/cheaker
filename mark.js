@@ -33,13 +33,15 @@
     const tree = d.getElementsByTagNameNS(P_NS, 'spTree')[0]; if (!tree) return xmlText;
     let maxId = 1; [...d.getElementsByTagNameNS(P_NS, 'cNvPr')].forEach(e => maxId = Math.max(maxId, +e.getAttribute('id') || 0));
     const els = [...d.getElementsByTagNameNS(P_NS, 'sp'), ...d.getElementsByTagNameNS(P_NS, 'pic'), ...d.getElementsByTagNameNS(P_NS, 'graphicFrame'), ...d.getElementsByTagNameNS(P_NS, 'cxnSp')];
+    let num = 0; const badges = [], legend = [];
+    const sp = (spPr, body, name) => new DOMParser().parseFromString(`<p:sp xmlns:p="${P_NS}" xmlns:a="${A_NS}"><p:nvSpPr><p:cNvPr id="${++maxId}" name="${name}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${spPr}</p:spPr><p:txBody>${body}</p:txBody></p:sp>`, 'application/xml').documentElement;
     list.forEach(t => {
       const el = els.find(e => (e.getElementsByTagNameNS(P_NS, 'cNvPr')[0] || {}).getAttribute?.('name') === t.name); if (!el) return;
       const nv = el.getElementsByTagNameNS(P_NS, 'cNvPr')[0]; nv.removeAttribute('hidden');
       let spPr = [...el.children].find(c => c.localName === 'spPr'); if (!spPr) { spPr = d.createElementNS(P_NS, 'p:spPr'); el.appendChild(spPr); }
       // sarkans biezs rāmis
       [...spPr.children].filter(c => c.localName === 'ln').forEach(c => c.remove());
-      const ln = d.createElementNS(A_NS, 'a:ln'); ln.setAttribute('w', '76200'); const sf = d.createElementNS(A_NS, 'a:solidFill'); const c = d.createElementNS(A_NS, 'a:srgbClr'); c.setAttribute('val', 'FF0000'); sf.appendChild(c); ln.appendChild(sf);
+      const ln = d.createElementNS(A_NS, 'a:ln'); ln.setAttribute('w', '38100'); const sf = d.createElementNS(A_NS, 'a:solidFill'); const c = d.createElementNS(A_NS, 'a:srgbClr'); c.setAttribute('val', 'FF0000'); sf.appendChild(c); ln.appendChild(sf);
       const after = [...spPr.children].find(c => ['effectLst', 'effectDag', 'scene3d', 'sp3d', 'extLst'].includes(c.localName)); spPr.insertBefore(ln, after || null);
       if (t.move === 'unfill') { // virsējā forma: 15% necaurspīdīga + raustīts rāmis, lai zem tās redz
         [...spPr.children].filter(c => ['solidFill', 'gradFill', 'blipFill', 'pattFill'].includes(c.localName)).forEach(c => { const f = d.createElementNS(A_NS, 'a:solidFill'), cl = d.createElementNS(A_NS, 'a:srgbClr'), al = d.createElementNS(A_NS, 'a:alpha'); cl.setAttribute('val', 'FFFFFF'); al.setAttribute('val', '15000'); cl.appendChild(al); f.appendChild(cl); spPr.replaceChild(f, c); });
@@ -50,14 +52,23 @@
       const xf = spPr.getElementsByTagNameNS(A_NS, 'xfrm')[0]; let x = 1, y = 1, w = 6, h = 2;
       if (xf) { const o = xf.getElementsByTagNameNS(A_NS, 'off')[0], e = xf.getElementsByTagNameNS(A_NS, 'ext')[0]; if (o && e) { x = +o.getAttribute('x') / 360000; y = +o.getAttribute('y') / 360000; w = +e.getAttribute('cx') / 360000; h = +e.getAttribute('cy') / 360000;
         if (t.move === 'in' && Z) { const nw = Math.min(w, Z.w * 0.4), nh = h * (nw / (w || 1)); x = Z.w - nw - 0.6; y = Z.h - nh - 0.6; w = nw; h = nh; o.setAttribute('x', EMU(x)); o.setAttribute('y', EMU(y)); e.setAttribute('cx', EMU(w)); e.setAttribute('cy', EMU(h)); } } }
-      // uzraksts ar iemeslu
-      const ly = t.move === 'unfill' ? Math.min(y + h + 0.15, (Z ? Z.h : 19) - 1.2) : y > 1.6 ? y - 1.3 : Math.min(y + h + 0.1, (Z ? Z.h : 19) - 1.2), lx = Math.max(0, Math.min(x, (Z ? Z.w : 33) - 12));
-      const label = `CHEAKER: ${t.reason}`.slice(0, 180).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
-      const frag = new DOMParser().parseFromString(`<p:sp xmlns:p="${P_NS}" xmlns:a="${A_NS}"><p:nvSpPr><p:cNvPr id="${++maxId}" name="CHEAKER iezīme ${maxId}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${EMU(lx)}" y="${EMU(ly)}"/><a:ext cx="${EMU(12)}" cy="${EMU(1.1)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="72000" tIns="36000" rIns="72000" bIns="36000"><a:spAutoFit/></a:bodyPr><a:lstStyle/><a:p><a:r><a:rPr lang="lv-LV" sz="1200" b="1"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>${label}</a:t></a:r></a:p></p:txBody></p:sp>`, 'application/xml').documentElement;
-      tree.appendChild(d.importNode(frag, true));
+      // numurēts aplītis elementa stūrī (sīks, lai nesedz saturu); apraksts — sānu sarakstā
+      const no = ++num; let bx = Math.max(0, Math.min(x - 0.35, (Z ? Z.w : 33) - 0.9)), by = Math.max(0, Math.min(y - 0.35, (Z ? Z.h : 19) - 0.9));
+      while (badges.some(b => Math.abs(b[0] - bx) < 0.9 && Math.abs(b[1] - by) < 0.9)) { bx += 0.95; if (bx > (Z ? Z.w : 33) - 0.9) { bx = 0.1; by += 0.95; } }
+      badges.push([bx, by]);
+      tree.appendChild(d.importNode(sp(`<a:xfrm><a:off x="${EMU(bx)}" y="${EMU(by)}"/><a:ext cx="${EMU(0.85)}" cy="${EMU(0.85)}"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln w="19050"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln>`,
+        `<a:bodyPr lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="lv-LV" sz="1200" b="1"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:latin typeface="Arial"/></a:rPr><a:t>${no}</a:t></a:r></a:p>`, 'CHEAKER nr ' + no), true));
+      legend.push([no, t.reason]);
     });
+    // sānu saraksts ārpus slaida labajā pusē: redzams rediģēšanas skatā, nerādās slaidrādē
+    if (legend.length && Z) {
+      const lw = 11, paras = legend.map(([n, why]) => `<a:p><a:pPr marL="0" indent="0"><a:spcAft><a:spcPts val="600"/></a:spcAft></a:pPr><a:r><a:rPr lang="lv-LV" sz="1100" b="1"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:latin typeface="Arial"/></a:rPr><a:t>${n}. </a:t></a:r><a:r><a:rPr lang="lv-LV" sz="1100"><a:solidFill><a:srgbClr val="222222"/></a:solidFill><a:latin typeface="Arial"/></a:rPr><a:t>${xmlEsc(why.slice(0, 260))}</a:t></a:r></a:p>`).join('');
+      tree.appendChild(d.importNode(sp(`<a:xfrm><a:off x="${EMU(Z.w + 0.4)}" y="0"/><a:ext cx="${EMU(lw)}" cy="${EMU(Math.max(Z.h, 2 + legend.length * 1.6))}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFF4F4"/></a:solidFill><a:ln w="28575"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln>`,
+        `<a:bodyPr wrap="square" lIns="144000" tIns="144000" rIns="144000" bIns="144000" anchor="t"><a:normAutofit/></a:bodyPr><a:p><a:r><a:rPr lang="lv-LV" sz="1400" b="1"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:latin typeface="Arial"/></a:rPr><a:t>CHEAKER — ${legend.length} atradumi šajā slaidā</a:t></a:r></a:p>${paras}`, 'CHEAKER saraksts'), true));
+    }
     return new XMLSerializer().serializeToString(d);
   }
+  function xmlEsc(v) { return String(v).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
   async function build(r) {
     const file = (typeof FILES !== 'undefined') && FILES.get(r.id); if (!file || !/pptx/i.test(r.kind || '')) throw new Error('iezīmēt var tikai PowerPoint (.pptx) prezentāciju');
     const T = targets(r); if (!T.length) throw new Error('nav elementu, ko iezīmēt');
