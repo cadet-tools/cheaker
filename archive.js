@@ -15,7 +15,8 @@
   function units(r) { // bez avotu saraksta un citātiem
     const skip = new Set((r.srcs && r.srcs.listWhere) || []);
     const U = (r.units && r.units.length ? r.units : [{ label: 'Teksts', text: r.text || '' }]).filter(u => !skip.has(String(u.label).replace(/\s*\(SLĒPTS\)$/, '')));
-    return U.map(u => ({ label: String(u.label).replace(/\s*\(SLĒPTS\)$/, ''), text: stripQuotes((u.text || '') + (u.notes ? '\n' + u.notes : '')) }));
+    const cutLit = t => { const m = String(t).search(/\n\s*(IZMANTOT(Ā|AS)\s+LITERATŪR|LITERATŪRAS\s+(UN\s+AVOTU\s+)?SARAKST|IZMANTOTIE\s+AVOTI|BIBLIOGRĀFIJA|REFERENCES)[^\n]{0,40}\n/i); return m > 0 ? t.slice(0, m) : t; };
+    return U.map(u => ({ label: String(u.label).replace(/\s*\(SLĒPTS\)$/, ''), text: stripQuotes(cutLit((u.text || '') + (u.notes ? '\n' + u.notes : ''))) }));
   }
   const keyOf = r => r.name + '|' + ((r.facts && r.facts.created) || r.size || '');
   window.ckArchive = async function (r) {
@@ -25,11 +26,14 @@
     if (mine.size < 15) return;
     const id = keyOf(r), sha = r.hashes && r.hashes.sha256;
     let all = []; try { all = await DB.all(); } catch (e) { return; }
+    // kopīgās veidnes (titullapa, apliecinājums, veidlapas): virknes, kas ir 3+ citos darbos, neskaita
+    const df = new Map(); for (const w of all) { if (w.id === id) continue; for (const h of w.h) if (mine.has(h)) df.set(h, (df.get(h) || 0) + 1); }
+    for (const [h, c] of df) if (c >= 3) mine.delete(h);
     const res = [];
     for (const w of all) {
       if (w.id === id || (sha && w.sha === sha && w.name === r.name)) continue;
       const S = new Set(w.h); let inter = 0; const hit = new Set(); for (const h of mine) if (S.has(h)) { inter++; hit.add(h); }
-      if (inter >= 12 || inter / mine.size >= 0.05) res.push({ name: w.name, date: w.date, group: w.group || '', inter, pct: Math.round(inter / mine.size * 100), pctOther: Math.round(inter / Math.max(1, w.h.length) * 100), same: sha && w.sha === sha, hit });
+      if ((inter >= 25 && inter / mine.size >= 0.01) || inter / mine.size >= 0.05) res.push({ name: w.name, date: w.date, group: w.group || '', inter, pct: Math.round(inter / mine.size * 100), pctOther: Math.round(inter / Math.max(1, w.h.length) * 100), same: sha && w.sha === sha, hit });
     }
     res.sort((a, b) => b.inter - a.inter);
     // sakrītošās vietas šajā darbā
@@ -53,7 +57,7 @@
     return `<details class="archbox${lvl === 2 ? ' arch-hi' : ''}" ${lvl ? 'open' : ''}><summary>${typeof I === 'function' ? I('list', 'sm') : ''} Salīdzinājums ar arhīvu <span class="cnt">(${A.matches.length ? `lielākā sakritība ${top.pct}%` : 'sakritību nav'} · salīdzināts ar ${A.checked} darbiem)</span></summary>
       ${A.matches.length ? `<div class="tablewrap"><table><tr><th>Darbs arhīvā</th><th>Pārbaudīts</th><th>Grupa</th><th>No šī darba</th><th>No arhīva darba</th></tr>${A.matches.map(m => `<tr><td>${esc2(m.name)}${m.same ? ' <b class="flag">IDENTISKS FAILS</b>' : ''}</td><td>${esc2(m.date)}</td><td>${esc2(m.group || '—')}</td><td>${m.pct >= 30 ? '<b class="flag">' : ''}${m.pct}%${m.pct >= 30 ? '</b>' : ''}</td><td>${m.pctOther}%</td></tr>`).join('')}</table></div>
       ${A.spans.length ? `<h4 class="lh">Sakrītošās vietas šajā darbā</h4>${A.spans.map(s => `<div class="font-b"><span class="evl" data-where="${esc2(s.where)}"><a class="goto">[${esc2(s.where)}]</a> …${esc2(s.before)}<mark>${esc2(s.text.slice(0, 400))}</mark>${esc2(s.after)}…</span> <span class="cnt">${s.words} vārdi</span></div>`).join('')}` : ''}` : '<p class="hint">Šī darba teksts nesakrīt ne ar vienu iepriekš pārbaudītu darbu.</p>'}
-      <p class="hint">Salīdzina 5 vārdu virknes ar visiem šajā pārlūkā pārbaudītajiem darbiem. Citāti pēdiņās, avotu saraksts un izslēgtais uzdevuma teksts netiek skaitīti. Arhīvu pārvaldi izvēlnē ☰ → Darbu arhīvs.</p></details>`;
+      <p class="hint">Salīdzina 5 vārdu virknes ar visiem šajā pārlūkā pārbaudītajiem darbiem. Citāti pēdiņās, literatūras saraksts, izslēgtais uzdevuma teksts un kopīgās veidnes (teksts, kas ir 3+ citos darbos, piem., titullapa, apliecinājums) netiek skaitīti. Arhīvu pārvaldi izvēlnē ☰ → Darbu arhīvs.</p></details>`;
   };
   // Pārvaldības logs
   window.ckArchiveDialog = async function () {

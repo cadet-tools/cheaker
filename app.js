@@ -267,7 +267,6 @@ async function analyzeOOXML(r, u8){
 
   // --- saturs
   if(type==='pptx') await pptxContent(r, zip, read);
-  if(type==='pptx'||type==='docx') await commentScan(r, zip, read);
   else if(type==='docx') await docxContent(r, zip, read);
   else if(type==='xlsx'){ try{ const wb=XLSX.read(u8,{type:'array'}); wb.SheetNames.forEach(n=>r.units.push({label:'Lapa: '+n, text:XLSX.utils.sheet_to_csv(wb.Sheets[n]).split('\n').slice(0,300).join('\n')})); }catch(e){ r.notes.push('Excel saturu neizdevās nolasīt: '+e.message); } }
 
@@ -276,6 +275,7 @@ async function analyzeOOXML(r, u8){
   addMeta(r,'Saturs','Vārdu skaits tekstā (saskaitīts)', realWords);
   if(M.Words && +M.Words>0 && realWords>0 && Math.abs(+M.Words-realWords)/realWords>0.6) addMeta(r,'Saturs','Piezīme','app.xml vārdu skaits būtiski atšķiras no īstā — teksts mainīts ārpus Office vai metadati no citas versijas','flag');
 
+  if(type==='pptx'||type==='docx') await commentScan(r, zip, read);
   // --- mediji
   const media = Object.keys(zip.files).filter(p=>/\/media\//.test(p) && !zip.files[p].dir);
   for(const p of media.slice(0,60)){
@@ -1439,7 +1439,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.19.0 · 2026-12-13';
+const VERSION = '2.19.1 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1886,6 +1886,9 @@ async function commentScan(r, zip, read){
       const x = xml(await read(p)), n = slideNoOf[p]||0;
       [...x.getElementsByTagNameNS('*','cNvPr'), ...x.getElementsByTagNameNS('*','docPr')].forEach(e=>{ const d=(e.getAttribute('descr')||'').trim(), ti=(e.getAttribute('title')||'').trim(); const v=[d,ti].filter(Boolean).join(' · ');
         if(v.length<4 || /\.(jpe?g|png|gif|svg|emf|wmf)$/i.test(v) || /^(A |An |Attēls, kurā|Picture \d|Image \d)/i.test(v)) return;
+        const nW = v.split(/\s+/).length, host = (e.parentNode && e.parentNode.parentNode && e.parentNode.parentNode.localName) || '', isPic = /^(pic|graphicFrame|inline|anchor)$/.test(host) || e.localName==='docPr';
+        // attēliem alt teksts ir laba prakse un Office ikonām tas ir automātisks — aizdomīgs tikai garš teksts vai alt teksts teksta formām
+        if(/with solid fill|outline|^[A-Z][A-Za-z]+(Chart|Graph)\w*$|^Graphic \d|^Icon/i.test(v) || (isPic ? nW < 25 : nW < 5)) return;
         HC.push({ type:'alttext', kind:'text', name:e.getAttribute('name')||'Elements', why:'teksts paslēpts alternatīvajā tekstā (Alt Text)', text:v, slide:n, file:p, where: n?'Slaids '+n:p.startsWith('word')?'Dokuments':'Sagatave' }); });
     }
     // Tagi (p:tags) un custXml — vieta, kur rīki un cilvēki glabā neredzamu tekstu
