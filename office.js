@@ -9,7 +9,7 @@
   bar.querySelector('.ob-ver').addEventListener('click', () => window.ckCheckUpdate && window.ckCheckUpdate(true));
   document.body.insertBefore(bar, document.body.firstChild);
   const warn = document.createElement('div'); warn.className = 'office-warn';
-  warn.innerHTML = '⚠ Panelis pārbauda <b>Office saglabātu kopiju</b> — programma pārraksta daļu metadatu (lietotne, datumi, rediģēšanas laiks), tāpēc AI pēdu līmenis var būt <b>zemāks</b> nekā oriģinālajam failam. <button type="button" class="ow-orig">Pārbaudīt oriģinālo failu</button>';
+  warn.innerHTML = '⚠ Arī ja atvērts oriģinālais fails, PowerPoint/Word panelim iedod <b>no jauna saglabātu versiju</b>: “Saglabāja” kļūst par tevi, “Mainīts” — par pašreizējo laiku, var mainīties lietotne un rediģēšanas laiks. Tāpēc AI pēdu līmenis var būt <b>zemāks</b> nekā, pārbaudot failu no diska. <button type="button" class="ow-orig">Pārbaudīt oriģinālo failu</button>';
   bar.after(warn);
   warn.querySelector('.ow-orig').addEventListener('click', () => { const f = document.getElementById('file'); if (f) f.click(); });
   const say = t => { bar.querySelector('.ob-t').textContent = t; };
@@ -43,6 +43,8 @@
       const file = await getFile();
       if (typeof results !== 'undefined') results.length = 0; // panelī — tikai šis fails
       await handleFiles([file]);
+      // atzīmē laukus, kurus pārrakstīja pati Office programma
+      try { const r = results[results.length - 1], now = Date.now(); if (r && r.meta) r.meta.forEach(row => { if (/^(Mainīts|Pēdējais saglabāja)$/.test(row[1])) { const d = Date.parse(String(row[2]).match(/\((\d{4}-[^)]+)\)/)?.[1] || ''); if (row[1] === 'Pēdējais saglabāja' || (d && Math.abs(now - d) < 15 * 60000)) row[2] = row[2] + ' — iespējams, pārrakstīja Office panelis'; } }); } catch (e) { }
       try { if (typeof renderAll === 'function') renderAll(); } catch (e) { }
       // atver rezultāta kartīti uzreiz
       setTimeout(() => { const hd = document.querySelector('article.card:last-of-type .card-hd') || [...document.querySelectorAll('article.card .card-hd')].pop(); const card = hd && hd.closest('article.card'); if (hd && card && !card.classList.contains('open')) hd.click(); if (card) card.scrollIntoView({ block: 'start' }); }, 150);
