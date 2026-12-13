@@ -662,6 +662,9 @@ body.loading-files #drop,body.loading-files #btn-folder{opacity:.55;pointer-even
   .card-body button{font-size:13.5px}
 }
 .office-bar .ob-ver{font:inherit;font-size:12px;padding:4px 7px;border-radius:7px;border:1px solid var(--line);background:transparent;color:var(--mute);cursor:pointer}
-.office-mode #ck-update{left:8px;right:8px;bottom:8px;max-width:none}
 .office-warn{font-size:12.5px;line-height:1.45;padding:7px 12px;background:color-mix(in srgb,#f59e0b 14%,transparent);border-bottom:1px solid var(--line)}
 .office-warn button{font:inherit;font-size:12.5px;margin-top:4px;padding:4px 9px;border-radius:7px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--ink);cursor:pointer;display:block}
+
+/* Office panelis: atjauninājuma paziņojums pilnā platumā zem joslas, bez horizontālās ritināšanas */
+html.office-mode,html.office-mode body{overflow-x:clip;max-width:100%}
+.office-mode #ck-update{left:8px!important;right:8px!important;top:52px!important;width:auto!important;max-width:none!important;transform:none!important;animation:none!important}
