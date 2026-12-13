@@ -43,6 +43,9 @@
       const file = await getFile();
       if (typeof results !== 'undefined') results.length = 0; // panelī — tikai šis fails
       await handleFiles([file]);
+      // Office kopijā mainās rediģēšanas laiks, revīzija, saglabātājs, datumi un ZIP struktūra — šīs pazīmes panelī nevērtē, lai līmenis būtu stabils
+      try { const r = results[results.length - 1]; const VOL = /Rediģēšanas laiks|Ilgs rediģēšanas|saglabāšanas reiž|revīzij|Izveidoja un saglabāja dažādi|Unix sistēmā|Nav saglabāts PowerPoint|ZIP|vienā sekundē|Starp izveidi/i;
+        if (r && r.signals) { const drop = r.signals.filter(s => VOL.test(s.t.replace(/<[^>]+>/g, ''))); if (drop.length) { r.signals = r.signals.filter(s => !drop.includes(s)); (r.notes = r.notes || []).push('Office panelī netiek vērtēts (programma to pārraksta): ' + drop.map(s => s.t.replace(/<[^>]+>/g, '')).join('; ') + '. Pilnam vērtējumam — “Pārbaudīt oriģinālo failu”.'); if (typeof verdict === 'function') verdict(r); if (typeof renderAll === 'function') renderAll(); } } } catch (e) { console.warn(e); }
       // atzīmē laukus, kurus pārrakstīja pati Office programma
       try { const r = results[results.length - 1], now = Date.now(); if (r && r.meta) r.meta.forEach(row => { if (/^(Mainīts|Pēdējais saglabāja)$/.test(row[1])) { const d = Date.parse(String(row[2]).match(/\((\d{4}-[^)]+)\)/)?.[1] || ''); if (row[1] === 'Pēdējais saglabāja' || (d && Math.abs(now - d) < 15 * 60000)) row[2] = row[2] + ' — iespējams, pārrakstīja Office panelis'; } }); } catch (e) { }
       try { if (typeof renderAll === 'function') renderAll(); } catch (e) { }
