@@ -663,3 +663,5 @@ body.loading-files #drop,body.loading-files #btn-folder{opacity:.55;pointer-even
 }
 .office-bar .ob-ver{font:inherit;font-size:12px;padding:4px 7px;border-radius:7px;border:1px solid var(--line);background:transparent;color:var(--mute);cursor:pointer}
 .office-mode #ck-update{left:8px;right:8px;bottom:8px;max-width:none}
+.office-warn{font-size:12.5px;line-height:1.45;padding:7px 12px;background:color-mix(in srgb,#f59e0b 14%,transparent);border-bottom:1px solid var(--line)}
+.office-warn button{font:inherit;font-size:12.5px;margin-top:4px;padding:4px 9px;border-radius:7px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--ink);cursor:pointer;display:block}

@@ -8,6 +8,10 @@
   bar.innerHTML = '<span class="ob-dot"></span><span class="ob-t">Savienojas ar Office…</span><button type="button" class="ob-ver" title="Pārbaudīt atjauninājumus">v' + (typeof VERSION !== 'undefined' ? VERSION.split(' ')[0] : '') + '</button><button type="button" class="ob-btn" disabled>Pārbaudīt vēlreiz</button>';
   bar.querySelector('.ob-ver').addEventListener('click', () => window.ckCheckUpdate && window.ckCheckUpdate(true));
   document.body.insertBefore(bar, document.body.firstChild);
+  const warn = document.createElement('div'); warn.className = 'office-warn';
+  warn.innerHTML = '⚠ Panelis pārbauda <b>Office saglabātu kopiju</b> — programma pārraksta daļu metadatu (lietotne, datumi, rediģēšanas laiks), tāpēc AI pēdu līmenis var būt <b>zemāks</b> nekā oriģinālajam failam. <button type="button" class="ow-orig">Pārbaudīt oriģinālo failu</button>';
+  bar.after(warn);
+  warn.querySelector('.ow-orig').addEventListener('click', () => { const f = document.getElementById('file'); if (f) f.click(); });
   const say = t => { bar.querySelector('.ob-t').textContent = t; };
   const btn = bar.querySelector('.ob-btn');
   const s = document.createElement('script'); s.src = 'https://appsforoffice.microsoft.com/lib/1/hosted/office.js';
