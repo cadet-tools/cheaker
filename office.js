@@ -6,6 +6,8 @@
   let name = '', ext = 'docx', ready = false;
   const bar = document.createElement('div'); bar.className = 'office-bar';
   bar.innerHTML = '<span class="ob-dot"></span><span class="ob-t">Savienojas ar Office…</span><button type="button" class="ob-ver" title="Pārbaudīt atjauninājumus">v' + (typeof VERSION !== 'undefined' ? VERSION.split(' ')[0] : '') + '</button><button type="button" class="ob-btn" disabled>Pārbaudīt vēlreiz</button>';
+  const mk = document.createElement('button'); mk.type = 'button'; mk.className = 'ob-mark'; mk.textContent = 'Iezīmēt PowerPoint'; mk.hidden = true; mk.title = 'Atvērt prezentācijas kopiju, kurā atrastie elementi apvilkti ar sarkanu rāmi';
+  mk.addEventListener('click', () => { const r = results[results.length - 1]; if (r && window.ckMarkedCopy) window.ckMarkedCopy(r, mk); });
   bar.querySelector('.ob-ver').addEventListener('click', () => window.ckCheckUpdate && window.ckCheckUpdate(true));
   document.body.insertBefore(bar, document.body.firstChild);
   const warn = document.createElement('div'); warn.className = 'office-warn';
@@ -23,7 +25,7 @@
     const url = Office.context.document.url || '';
     name = decodeURIComponent(url.split(/[\\/]/).pop() || '').replace(/\?.*$/, '') || (ext === 'pptx' ? 'Prezentācija' : 'Dokuments');
     if (!new RegExp('\\.' + ext + '$', 'i').test(name)) name = name.replace(/\.[a-z0-9]+$/i, '') + '.' + ext;
-    ready = true; bar.classList.add('on'); btn.disabled = false; run();
+    ready = true; bar.classList.add('on'); btn.disabled = false; if (ext === 'pptx') { mk.hidden = false; btn.after(mk); } run();
   });
   document.head.appendChild(s);
   function getFile() {
@@ -108,7 +110,7 @@
         if (sid) err = await go(sid, Office.GoToType.Slide);
         if (err) err = await go(n, Office.GoToType.Index);
         if (err && Office.Index) { err = await go(Office.Index.First, Office.GoToType.Index); for (let k = 1; !err && k < n; k++) err = await go(Office.Index.Next, Office.GoToType.Index); }
-        const tgt = window.ckShowSlideMap ? window.ckShowSlideMap(r, n, { quote, where, path: m && m.path }) : null;
+        const tgt = window.slideTarget ? slideTarget(r, n, { quote, where, path: m && m.path }).t : null;
         // Microsoft 365 / tīmeklī: atlasa pašu elementu un tekstu PowerPoint
         if (Office.context.requirements.isSetSupported('PowerPointApi', '1.5') && window.PowerPoint) {
           try { await PowerPoint.run(async ctx => {

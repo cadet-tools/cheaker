@@ -14,7 +14,7 @@
       <button data-m="theme">${ic('theme')}Gaišā / tumšā tēma</button>
       ${office ? '' : `<button data-m="persist">${ic(persist ? 'check' : 'save')}Saglabāt rezultātus pārlūkā${persist ? ' — ieslēgts' : ''}</button>`}
       <hr>
-      ${office ? `<button data-m="orig">${ic('folder')}Pārbaudīt oriģinālo failu</button><button data-m="rerun">${ic('scan')}Pārbaudīt atvērto vēlreiz</button><hr>` : ''}
+      ${office ? `<button data-m="mark">${ic('edit')}<span>Iezīmēt PowerPoint<small>atver kopiju ar sarkaniem rāmjiem ap atrasto</small></span></button><button data-m="orig">${ic('folder')}Pārbaudīt oriģinālo failu</button><button data-m="rerun">${ic('scan')}Pārbaudīt atvērto vēlreiz</button><hr>` : ''}
       <button data-m="tab" data-v="instrukcija">${ic('book')}Instrukcija</button>
       <button data-m="tab" data-v="par">${ic('info')}Par rīku</button>
       <button data-m="tab" data-v="privatums">${ic('shield')}Privātums</button>
@@ -28,6 +28,7 @@
     else if (m === 'force') window.ckHardReload && window.ckHardReload();
     else if (m === 'theme') document.getElementById('theme')?.click();
     else if (m === 'persist') document.getElementById('persist')?.click();
+    else if (m === 'mark') { const r = (typeof results !== 'undefined') && results[results.length - 1]; if (r && window.ckMarkedCopy) window.ckMarkedCopy(r); }
     else if (m === 'orig') document.getElementById('file')?.click();
     else if (m === 'rerun') document.querySelector('.office-bar .ob-btn')?.click();
     else if (m === 'tab') {

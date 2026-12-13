@@ -314,6 +314,7 @@ async function pptxContent(r, zip, read){
   { const sz = pres.getElementsByTagNameNS('*','sldSz')[0]; r.slideSize = sz ? { w: Math.round(+sz.getAttribute('cx')/3600)/100, h: Math.round(+sz.getAttribute('cy')/3600)/100 } : { w: 33.87, h: 19.05 }; }
   let order = [...pres.getElementsByTagNameNS('*','sldId')].map(s=>{ const rid=s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||s.getAttribute('r:id'); const rel=prels.find(x=>x.id===rid); return rel?resolvePath('ppt/presentation.xml',rel.target):null; }).filter(Boolean);
   if(!order.length) order = Object.keys(zip.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));
+  r.slidePaths = order.slice();
   let i=0;
   for(const sp of order){
     i++; const sx = await read(sp); if(!sx) continue; const sd = xml(sx);
@@ -327,6 +328,7 @@ async function pptxContent(r, zip, read){
     // slaida elementi: attēli (alt teksts, nosaukums, novietojums), teksta lauki, ikonas, diagrammas, SmartArt, video
     { const R_NS='http://schemas.openxmlformats.org/officeDocument/2006/relationships', cm = v => Math.round((+v||0)/3600)/100;
       const lay = rels.find(x=>x.type==='slideLayout'); let layName='';
+      r.slideLayoutOf = r.slideLayoutOf || {}; if(lay) r.slideLayoutOf[i] = resolvePath(sp, lay.target);
       const layPh = {};
       if(lay){ const lx = await read(resolvePath(sp,lay.target)); const mm = lx && lx.match(/<p:cSld[^>]*name="([^"]*)"/); layName = mm ? mm[1] : '';
         const phScan = (doc, only) => [...doc.getElementsByTagNameNS('*','sp'), ...doc.getElementsByTagNameNS('*','pic')].forEach(s=>{ const ph=s.getElementsByTagNameNS('*','ph')[0], xf=s.getElementsByTagNameNS('*','xfrm')[0]; if(!ph||!xf) return; const o=xf.getElementsByTagNameNS('*','off')[0], e=xf.getElementsByTagNameNS('*','ext')[0]; if(!o||!e) return; const box={x:cm(o.getAttribute('x')),y:cm(o.getAttribute('y')),w:cm(e.getAttribute('cx')),h:cm(e.getAttribute('cy'))}; const tk='t:'+(ph.getAttribute('type')||'body'); if(!layPh[tk]) layPh[tk]=box; if(ph.getAttribute('idx') && !only && !layPh['i:'+ph.getAttribute('idx')]) layPh['i:'+ph.getAttribute('idx')]=box; });
@@ -343,7 +345,7 @@ async function pptxContent(r, zip, read){
         const kind = el.localName==='pic' ? 'pic' : el.localName==='graphicFrame' ? 'frame' : 'text';
         let path=''; if(kind==='pic'){ const bl=el.getElementsByTagNameNS('*','blip')[0]; const rid=bl&&(bl.getAttributeNS(R_NS,'embed')||bl.getAttribute('r:embed')); const rel=rels.find(x=>x.id===rid); path = rel ? resolvePath(sp,rel.target) : ''; }
         const text = kind==='text' ? [...el.getElementsByTagNameNS('*','p')].map(p=>[...p.getElementsByTagNameNS('*','t')].map(x=>x.textContent).join('')).filter(Boolean).join('\n') : '';
-        return { kind, name: nv&&nv.getAttribute('name')||'', id: nv&&nv.getAttribute('id')||'', path, text, ...b };
+        return { kind, name: nv&&nv.getAttribute('name')||'', id: nv&&nv.getAttribute('id')||'', hidden: nv&&nv.getAttribute('hidden')==='1', path, text, ...b };
       }).filter(Boolean);
       const pics = [...sd.getElementsByTagNameNS('*','pic')].map(pc=>{ const nv=pc.getElementsByTagNameNS('*','cNvPr')[0], bl=pc.getElementsByTagNameNS('*','blip')[0], xf=pc.getElementsByTagNameNS('*','xfrm')[0], off=xf&&xf.getElementsByTagNameNS('*','off')[0], ext=xf&&xf.getElementsByTagNameNS('*','ext')[0];
         const rid = bl && (bl.getAttributeNS(R_NS,'embed')||bl.getAttribute('r:embed')); const rel = rels.find(x=>x.id===rid);
@@ -358,6 +360,41 @@ async function pptxContent(r, zip, read){
     }
     r.mediaWhere = r.mediaWhere || {}; rels.filter(x=>!x.ext && x.type==='image').forEach(x=>{ const p=resolvePath(sp,x.target); (r.mediaWhere[p]=r.mediaWhere[p]||[]).push({where:'Slaids '+i, slide:i}); });
     r.units.push({label:`Slaids ${i}${hidden?' (SLĒPTS)':''}`, text:drawingText(sd), notes, alts});
+  }
+  // --- izkārtojumi un galvenie slaidi: attēli, saites, paslēpti un ārpus slaida novietoti elementi
+  { const R_NS='http://schemas.openxmlformats.org/officeDocument/2006/relationships', cm = v => Math.round((+v||0)/3600)/100, Z = r.slideSize;
+    const shapesOf = (doc, base, rls) => [...doc.getElementsByTagNameNS('*','sp'), ...doc.getElementsByTagNameNS('*','pic'), ...doc.getElementsByTagNameNS('*','graphicFrame'), ...doc.getElementsByTagNameNS('*','cxnSp')].map(el=>{
+      const nv = el.getElementsByTagNameNS('*','cNvPr')[0], xf = el.getElementsByTagNameNS('*','xfrm')[0], o = xf&&xf.getElementsByTagNameNS('*','off')[0], e = xf&&xf.getElementsByTagNameNS('*','ext')[0];
+      if(!o||!e) return null; const kind = el.localName==='pic' ? 'pic' : el.localName==='graphicFrame' ? 'frame' : 'text';
+      let path=''; if(kind==='pic'){ const bl=el.getElementsByTagNameNS('*','blip')[0]; const rid=bl&&(bl.getAttributeNS(R_NS,'embed')||bl.getAttribute('r:embed')); const rel=rls.find(x=>x.id===rid); path = rel ? resolvePath(base,rel.target) : ''; }
+      const hl = el.getElementsByTagNameNS('*','hlinkClick')[0]; const hrid = hl && (hl.getAttributeNS(R_NS,'id')||hl.getAttribute('r:id')); const hrel = hrid && rls.find(x=>x.id===hrid);
+      const text = [...el.getElementsByTagNameNS('*','t')].map(x=>x.textContent).join(' ').trim();
+      return { kind, name: nv&&nv.getAttribute('name')||'', hidden: nv&&nv.getAttribute('hidden')==='1', path, text, link: hrel&&hrel.ext ? hrel.target : '', isPh: !!el.getElementsByTagNameNS('*','ph')[0],
+        x:cm(o.getAttribute('x')), y:cm(o.getAttribute('y')), w:cm(e.getAttribute('cx')), h:cm(e.getAttribute('cy')) };
+    }).filter(Boolean);
+    const outside = s => Z && (s.x+s.w <= 0.05 || s.y+s.h <= 0.05 || s.x >= Z.w-0.05 || s.y >= Z.h-0.05);
+    const partly = s => Z && !outside(s) && (s.x < -0.3 || s.y < -0.3 || s.x+s.w > Z.w+0.3 || s.y+s.h > Z.h+0.3);
+    r.layoutShapes = {}; const usage = {}; // izkārtojums -> slaidi
+    for(const [k, sl] of Object.entries(r.slideLayoutOf||{})) (usage[sl] = usage[sl] || []).push(+k);
+    const files = Object.keys(zip.files).filter(p=>/^ppt\/(slideLayouts\/slideLayout|slideMasters\/slideMaster)\d+\.xml$/.test(p));
+    const odd = [];
+    for(const lp of files){
+      const lx = await read(lp); if(!lx) continue; const ld = xml(lx), rls = await relsOf(zip, lp);
+      const isM = /slideMaster/.test(lp), name = (lx.match(/<p:cSld[^>]*name="([^"]*)"/)||[])[1] || (isM ? 'Galvenais slaids' : 'Izkārtojums');
+      const shapes = shapesOf(ld, lp, rls); let slides = isM ? Object.keys(r.slideLayoutOf||{}).map(Number) : (usage[lp]||[]);
+      r.layoutShapes[lp] = { name, master: isM, shapes, slides };
+      const label = (isM ? 'Galvenais slaids' : 'Izkārtojums') + ` “${name}”`;
+      shapes.filter(s=>s.kind==='pic' && s.path && !s.isPh).forEach(s=>{ r.mediaWhere = r.mediaWhere || {}; (r.mediaWhere[s.path] = r.mediaWhere[s.path] || []).push({ where: label + (slides.length ? ` — ${slides.length} slaidos` : ' — netiek lietots'), lay: lp, slide: slides[0]||0, name: s.name, off: outside(s)||partly(s) }); });
+      rls.filter(x=>x.ext && x.type==='hyperlink').forEach(x=>{ r.links.push({ url:x.target, where: label }); checkGenerators(r, x.target, 'Saite sagatavē ('+label+')'); });
+      shapes.filter(s=>!s.isPh && (s.hidden || outside(s) || partly(s))).forEach(s=>odd.push({ where: label, s, why: s.hidden ? 'paslēpts' : outside(s) ? 'ārpus slaida' : 'daļēji ārpus slaida' }));
+    }
+    Object.entries(r.slideShapes||{}).forEach(([n, S])=>{ (S||[]).forEach(s=>{ if(s.hidden || outside(s) || partly(s)) odd.push({ where:'Slaids '+n, s, why: s.hidden ? 'paslēpts' : outside(s) ? 'ārpus slaida' : 'daļēji ārpus slaida' }); }); });
+    // paslēpti elementi slaidos
+    r.hiddenOdd = odd;
+    if(odd.length){
+      addSig(r, 'med', `Paslēpti vai ārpus slaida novietoti elementi (${odd.length})`, 'Elementi, kurus prezentācijā neredz: paslēpti, novietoti ārpus slaida malām vai galvenajā slaidā/izkārtojumā. Tā mēdz paslēpt AI rīka zīmi (piem., “Made with Gamma”) vai liekus atlikumus.', esc(odd.slice(0,8).map(o=>`[${o.where}] ${o.s.name}${o.s.kind==='pic'?' (attēls)':''}${o.s.text?' “'+o.s.text.slice(0,50)+'”':''}${o.s.link?' → '+o.s.link:''} — ${o.why}`).join('\n')));
+      addMeta(r,'Saturs','Paslēpti / ārpus slaida elementi', odd.length, 'flag');
+    }
   }
   if(r.units.some(u=>u.notes)) addMeta(r,'Saturs','Slaidi ar runātāja piezīmēm', r.units.filter(u=>u.notes).length);
 }
@@ -1212,7 +1249,6 @@ async function openLocation(r, where, quote, noOffice){
   const box = card.querySelector('details.contentbox'); if(!box) return; box.open = true; r.contentOpen = true;
   clearHits(card);
   if(window.ckOfficeGoto && !noOffice) window.ckOfficeGoto(r, where, quote);
-  { const sn = +((String(where||'').match(/Slaids\s+(\d+)/)||[])[1]||0); if(sn && !OFFICE_MODE) setTimeout(()=>showSlideMap(r, sn, { quote, where }), 350); }
   const base = String(where||'').replace(/\s*\((piezīmes|SLĒPTS)\)$/,'');
   const unit = [...box.querySelectorAll('.unit')].find(u=>u.dataset.label===where) || [...box.querySelectorAll('.unit')].find(u=>u.dataset.label===base || u.dataset.label.replace(/\s*\(SLĒPTS\)$/,'')===base); if(!unit) return;
   unit.classList.add('flash');
@@ -1311,7 +1347,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.13.1 · 2026-12-13';
+const VERSION = '2.14.0 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {

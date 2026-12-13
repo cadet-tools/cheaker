@@ -713,3 +713,4 @@ div.ck-menu > button{justify-content:flex-start!important;text-align:left!import
 @keyframes smBlink{50%{background:rgba(255,45,45,.55)}}
 .sm-tag{position:absolute;top:0;right:0;background:#ff2d2d;color:#fff;font-size:10px;padding:1px 5px;border-bottom-left-radius:5px}
 .sm-text{margin-top:6px;font-size:13px;line-height:1.45;max-height:7.5em;overflow:auto;white-space:pre-wrap}.sm-text mark{background:#ff2d2d;color:#fff;padding:0 2px;border-radius:3px}
+.office-bar .ob-mark{font:inherit;padding:5px 10px;border-radius:8px;border:2px solid #ff2d2d;background:#ff2d2d;color:#fff;font-weight:700;cursor:pointer}
