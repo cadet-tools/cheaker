@@ -678,3 +678,17 @@ html.office-mode,html.office-mode body{overflow-x:clip;max-width:100%}
 .office-nav button{flex:none;font:inherit;font-size:12.5px;padding:5px 10px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
 .office-nav button b{color:var(--accent);margin-left:3px}
 .office-nav button.hi{border-color:#e5484d}.office-nav button.hi b{color:#e5484d}
+.mv-kv{margin:8px 0;font-size:13px}
+
+/* Izvēlne */
+.ck-menu-btn{font:inherit;font-size:18px;line-height:1;padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;margin-left:auto}
+.top-row .ck-menu-btn{margin-left:8px}
+.office-bar .ck-menu-btn{margin-left:0;padding:4px 9px;font-size:16px}
+.ck-menu{position:fixed;top:52px;right:10px;z-index:10001;width:min(290px,calc(100vw - 20px));background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.28);padding:6px}
+.ck-menu button{display:block;width:100%;text-align:left;font:inherit;font-size:14px;padding:9px 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);cursor:pointer}
+.ck-menu button:hover{background:var(--accent-soft)}.ck-menu small{display:block;color:var(--mute);font-size:12px}
+.ck-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.ckm-h{padding:6px 10px 8px;font-weight:700}.ckm-h span{font-weight:500;color:var(--mute);font-size:12px}
+/* Office panelī atvērta sadaļa (Instrukcija u.c.) */
+.office-tab .office-nav,.office-tab .office-warn{display:none}
+.office-tab .top{display:block}.office-tab .top .tabs{display:flex}

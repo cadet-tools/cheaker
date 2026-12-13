@@ -282,6 +282,17 @@ async function analyzeOOXML(r, u8){
   // tēma (sagatave)
   const theme = Object.keys(zip.files).find(p=>/theme\/theme1\.xml$/.test(p));
   if(theme){ const t = await read(theme); const m = t && t.match(/<a:theme[^>]*name="([^"]*)"/); if(m){ addMeta(r,'Programma','Dizaina tēma',m[1]); r.facts.theme=m[1]; } }
+  if(theme){ const tx = await read(theme) || '';
+    const font = (tag) => ((tx.match(new RegExp('<a:'+tag+'>\\s*<a:latin typeface="([^"]*)"')) || [])[1] || '');
+    const cs = (tx.match(/<a:clrScheme name="([^"]*)"/) || [])[1] || '', fs = (tx.match(/<a:fontScheme name="([^"]*)"/) || [])[1] || '';
+    r.design = { theme: r.facts.theme || '', major: font('majorFont'), minor: font('minorFont'), colors: cs, fontScheme: fs };
+    if(r.design.major || r.design.minor) addMeta(r,'Dizains','Tēmas fonti (virsraksti / teksts)', `${r.design.major||'–'} / ${r.design.minor||'–'}`);
+    if(cs) addMeta(r,'Dizains','Krāsu shēma', cs);
+    const layouts = Object.keys(zip.files).filter(p=>/slideLayouts\/slideLayout\d+\.xml$/.test(p)); const lnames=[];
+    for(const lp of layouts.slice(0,40)){ const lx = await read(lp); const mm = lx && lx.match(/<p:cSld[^>]*name="([^"]*)"/); if(mm) lnames.push(mm[1]); }
+    r.design.layouts = lnames; if(lnames.length) addMeta(r,'Dizains','Izkārtojumi (layouts)', lnames.length+': '+lnames.slice(0,8).join(', ')+(lnames.length>8?'…':''));
+    r.design.verdict = designVerdict(r.design); if(r.design.verdict) addMeta(r,'Dizains','Salīdzinājums ar PowerPoint', r.design.verdict.t, r.design.verdict.flag?'flag':'');
+  }
 }
 
 async function relsOf(zip, path){
@@ -312,6 +323,21 @@ async function pptxContent(r, zip, read){
     rels.filter(x=>x.ext && x.type==='hyperlink').forEach(x=>r.links.push({url:x.target, where:'slaids '+i}));
     // attēlu alt teksti
     const alts=[...sd.getElementsByTagNameNS('*','cNvPr')].map(e=>e.getAttribute('descr')).filter(Boolean);
+    // slaida elementi: attēli (alt teksts, nosaukums, novietojums), teksta lauki, ikonas, diagrammas, SmartArt, video
+    { const R_NS='http://schemas.openxmlformats.org/officeDocument/2006/relationships', cm = v => Math.round((+v||0)/3600)/100;
+      const lay = rels.find(x=>x.type==='slideLayout'); let layName='';
+      if(lay){ const lx = await read(resolvePath(sp,lay.target)); const mm = lx && lx.match(/<p:cSld[^>]*name="([^"]*)"/); layName = mm ? mm[1] : ''; }
+      const pics = [...sd.getElementsByTagNameNS('*','pic')].map(pc=>{ const nv=pc.getElementsByTagNameNS('*','cNvPr')[0], bl=pc.getElementsByTagNameNS('*','blip')[0], xf=pc.getElementsByTagNameNS('*','xfrm')[0], off=xf&&xf.getElementsByTagNameNS('*','off')[0], ext=xf&&xf.getElementsByTagNameNS('*','ext')[0];
+        const rid = bl && (bl.getAttributeNS(R_NS,'embed')||bl.getAttribute('r:embed')); const rel = rels.find(x=>x.id===rid);
+        const svg = [...pc.getElementsByTagNameNS('*','svgBlip')].length>0, crop = pc.getElementsByTagNameNS('*','srcRect')[0];
+        return { path: rel ? resolvePath(sp,rel.target) : '', name: nv&&nv.getAttribute('name')||'', alt: nv&&nv.getAttribute('descr')||'', title: nv&&nv.getAttribute('title')||'', svg, cropped: !!(crop && [...crop.attributes].some(a=>+a.value)),
+          x: off?cm(off.getAttribute('x')):null, y: off?cm(off.getAttribute('y')):null, w: ext?cm(ext.getAttribute('cx')):null, h: ext?cm(ext.getAttribute('cy')):null, video: [...pc.getElementsByTagNameNS('*','videoFile')].length>0 }; });
+      const sps = [...sd.getElementsByTagNameNS('*','sp')], txt = sps.filter(s=>s.getElementsByTagNameNS('*','txBody')[0] && (s.textContent||'').trim()).length;
+      const gfs = [...sd.getElementsByTagNameNS('*','graphicData')].map(g=>g.getAttribute('uri')||'');
+      r.slideInfo = r.slideInfo || {}; r.slideInfo[i] = { layout: layName, pics: pics.length, svg: pics.filter(p=>p.svg).length, text: txt, shapes: sps.length,
+        charts: gfs.filter(u=>/chart/.test(u)).length, smartart: gfs.filter(u=>/diagram/.test(u)).length, tables: gfs.filter(u=>/table/.test(u)).length, video: pics.filter(p=>p.video).length };
+      r.picInfo = r.picInfo || {}; pics.forEach(p=>{ if(p.path) (r.picInfo[p.path] = r.picInfo[p.path] || []).push({ ...p, slide: i, layout: layName }); });
+    }
     r.mediaWhere = r.mediaWhere || {}; rels.filter(x=>!x.ext && x.type==='image').forEach(x=>{ const p=resolvePath(sp,x.target); (r.mediaWhere[p]=r.mediaWhere[p]||[]).push({where:'Slaids '+i, slide:i}); });
     r.units.push({label:`Slaids ${i}${hidden?' (SLĒPTS)':''}`, text:drawingText(sd), notes, alts});
   }
@@ -1266,7 +1292,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.11.1 · 2026-12-13';
+const VERSION = '2.12.0 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1449,9 +1475,7 @@ window.__fp = { analyzeFile, analyzeLink, results };
       const b=el.querySelector('.go'); b.disabled=true; b.textContent='Atjaunina…';
       try{ sessionStorage.setItem('ck_updated', v); }catch(e){}
       // pārlūka kešatmiņa: ielādē visus failus no jauna, citādi pēc pārlādes paliek vecā versija
-      const urls=new Set([location.pathname, location.pathname+'index.html', ...[...document.scripts].map(s=>s.getAttribute('src')).filter(s=>s&&!/^https?:/.test(s)), ...[...document.querySelectorAll('link[rel=stylesheet]')].map(l=>l.getAttribute('href')).filter(s=>s&&!/^https?:/.test(s))]);
-      await Promise.all([...urls].map(u=>fetch(u,{cache:'reload'}).catch(()=>{})));
-      location.reload();
+      await hardReload();
     };
     el.querySelector('.later').onclick=el.querySelector('.u-x').onclick=()=>el.remove();
     document.body.appendChild(el);
@@ -1459,6 +1483,13 @@ window.__fp = { analyzeFile, analyzeLink, results };
   setTimeout(check, OFFICE_MODE ? 2500 : 10000);
   setInterval(()=>{ if(document.visibilityState==='visible') check(); }, 30*60*1000);
   document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') check(); });
+  async function hardReload(){
+    // pārlūka kešatmiņa: ielādē visus failus no jauna, citādi pēc pārlādes paliek vecā versija
+    const urls=new Set([location.pathname, location.pathname+'index.html', location.pathname+'?office=1', ...[...document.scripts].map(s=>s.getAttribute('src')).filter(s=>s&&!/^https?:/.test(s)), ...[...document.scripts].map(s=>(s.getAttribute('src')||'').split('?')[0]).filter(s=>s&&!/^https?:/.test(s)), ...[...document.querySelectorAll('link[rel=stylesheet]')].map(l=>l.getAttribute('href')).filter(s=>s&&!/^https?:/.test(s))]);
+    await Promise.all([...urls].map(u=>fetch(u,{cache:'reload'}).catch(()=>{})));
+    location.reload();
+  }
+  window.ckHardReload = async () => { try{ sessionStorage.setItem('ck_updated','1'); }catch(e){} note('Ielādē CHEAKER no jauna…'); await hardReload(); };
   window.ckCheckUpdate = check;
   const vf=document.getElementById('ver-foot'); if(vf){ vf.style.cursor='pointer'; vf.title='Pārbaudīt atjauninājumus'; vf.onclick=()=>check(true); }
   try{ const want=sessionStorage.getItem('ck_updated'); if(want){ sessionStorage.removeItem('ck_updated');
@@ -1473,6 +1504,7 @@ function openMedia(r, mi){
   const was = document.getElementById('mview'); closeMedia(); if(was && was.dataset.mi==String(mi)) return; // otrs klikšķis aizver
   const w = m.where || [];
   const o = document.createElement('div'); o.id='mview'; o.dataset.mi = mi; o.innerHTML = `<div class="mv-box"><div class="mv-hd"><b>${esc(m.name)}</b><button type="button" class="mv-x" aria-label="Aizvērt">✕</button></div>${m.url?`<img src="${m.url}" alt="">`:'<p class="hint">Priekšskatījums nav pieejams.</p>'}
+    ${picDetailsHtml(r, m)}
     <div class="mv-where">${w.length ? w.map((x,k)=>`<button type="button" class="mgoto" data-mi="${mi}" data-w="${k}">${x.wm?'💧 ':''}Rādīt darbā: ${esc(x.where)}${x.k>=0?` (${x.k+1}. attēls)`:''}</button>`).join('') : '<span class="hint">Vieta darbā nav nosakāma (attēls var būt sagatavē vai neizmantots).</span>'}</div>
     ${m.info&&Object.keys(m.info.fields||{}).length?`<details><summary>Attēla metadati</summary><div class="kv">${Object.entries(m.info.fields).map(([k,v])=>`<div>${esc(k)}</div><div>${esc(v)}</div>`).join('')}</div></details>`:''}</div>`;
   o.addEventListener('click', e=>{
@@ -1486,3 +1518,38 @@ function openMedia(r, mi){
 }
 function closeMedia(){ document.getElementById('mview')?.remove(); document.querySelectorAll('.mfig.on').forEach(f=>f.classList.remove('on')); }
 document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeMedia(); });
+
+/* Dizaina salīdzinājums ar standarta PowerPoint (2016–2021/LTSC) un Microsoft 365 */
+const PPT_THEMES = /^(Office Theme|Office Theme 2013 - 2022|Office tēma|Facet|Ion|Ion Boardroom|Retrospect|Integral|Wisp|Slice|Organic|Gallery|Berlin|Badge|Celestial|Circuit|Dividend|Droplet|Frame|Headlines|Mesh|Parallax|Quotable|Savon|Basis|Banded|Damask|Depth|Main Event|Vapor Trail|View|Wood Type|Madison|Atlas|Feathered|Crop|Gallery|Mylar|Metropolitan|Tech Computer|Vapor|Dividend|Savon|Wisp)$/i;
+const STD_LAYOUTS = /^(Title Slide|Title and Content|Section Header|Two Content|Comparison|Title Only|Blank|Content with Caption|Picture with Caption|Title and Vertical Text|Vertical Title and Text|Panoramic Picture with Caption|Title and Caption|Quote with Caption|Name Card|Titulslaids|Virsraksts un saturs|Sadaļas galvene|Divi satura bloki|Salīdzinājums|Tikai virsraksts|Tukšs|Saturs ar parakstu|Attēls ar parakstu|Virsraksts un vertikāls teksts|Vertikāls virsraksts un teksts|Custom Layout|Pielāgots izkārtojums)$/i;
+function designVerdict(d){
+  if(!d) return null; const out=[]; let flag=false;
+  const fonts = [d.major, d.minor].filter(Boolean).join(' / ');
+  if(/aptos/i.test(fonts)) out.push('fonts Aptos — Microsoft 365 (2023+) noklusējums; parastajā PowerPoint 2016–2021 tā nav');
+  else if(/calibri/i.test(fonts)) out.push('fonts Calibri — klasiskā PowerPoint (2013–2021) un vecāka 365 noklusējums');
+  else if(fonts) { out.push(`fonti ${fonts} — nav PowerPoint noklusējums (izvēlēti pašam vai no citas programmas/sagataves)`); }
+  if(d.theme){ if(PPT_THEMES.test(d.theme)) out.push(`tēma “${d.theme}” ir standarta PowerPoint tēma`); else { out.push(`tēma “${d.theme}” nav standarta PowerPoint tēma — sagatave no interneta, Canva, AI rīka vai pielāgota`); flag=true; } }
+  const L = d.layouts||[], custom = L.filter(n=>!STD_LAYOUTS.test(n));
+  if(L.length){ if(!custom.length) out.push('visi izkārtojumi ir standarta PowerPoint'); else { out.push(`${custom.length} no ${L.length} izkārtojumiem nav standarta (piem., ${custom.slice(0,3).map(n=>'“'+n+'”').join(', ')})`); if(custom.length/L.length>0.5) flag=true; } }
+  return out.length ? { t: out.join('; ')+'.', flag } : null;
+}
+function picDetailsHtml(r, m){
+  const P = (r.picInfo||{})[m.path] || [], f = m.info && m.info.fields || {};
+  const rows = [];
+  const dim = Object.entries(f).find(([k])=>/ImageWidth|PixelXDimension|Image Width|IHDR/i.test(k));
+  rows.push(['Fails', `${m.name} · ${fmtSize(m.size)}`]);
+  if(dim) rows.push(['Izmērs (px)', String(dim[1])]);
+  P.forEach((p,k)=>{
+    const pre = P.length>1 ? `#${k+1} ` : '';
+    rows.push([pre+'Kur', `Slaids ${p.slide}${p.layout?` · izkārtojums “${p.layout}”`:''}`]);
+    if(p.w!=null) rows.push([pre+'Novietojums', `${p.w}×${p.h} cm, no kreisās ${p.x} cm, no augšas ${p.y} cm${p.cropped?' · apgriezts':''}`]);
+    if(p.name) rows.push([pre+'Elementa nosaukums', p.name + (/^(Picture|Attēls|Graphic|Grafika|Content Placeholder|Satura vietturis|Picture Placeholder|Attēla vietturis)\s*\d+/i.test(p.name)?' — PowerPoint noklusējuma nosaukums':'')]);
+    if(p.alt) rows.push([pre+'Alt teksts', p.alt + (/apraksts ģenerēts automātiski|description automatically generated|automatically generated/i.test(p.alt)?' — PowerPoint (365/2019+) automātiskais apraksts':'')]);
+    if(p.svg) rows.push([pre+'Tips', 'SVG ikona/grafika — parasti no PowerPoint “Insert → Icons” (Microsoft 365 / 2019+)']);
+    if(p.video) rows.push([pre+'Tips', 'Video']);
+  });
+  const si = P[0] && (r.slideInfo||{})[P[0].slide];
+  if(si) rows.push(['Slaida elementi', [si.text&&`${si.text} teksta lauki`, si.pics&&`${si.pics} attēli`, si.svg&&`${si.svg} ikonas`, si.charts&&`${si.charts} diagrammas`, si.smartart&&`${si.smartart} SmartArt`, si.tables&&`${si.tables} tabulas`, si.video&&`${si.video} video`].filter(Boolean).join(', ') || '—']);
+  if(r.design && r.design.verdict) rows.push(['Dizains pret PowerPoint', r.design.verdict.t]);
+  return `<div class="kv mv-kv">${rows.map(([k,v])=>`<div>${esc(k)}</div><div>${esc(v)}</div>`).join('')}</div>`;
+}
