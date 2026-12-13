@@ -5,7 +5,8 @@
   document.documentElement.classList.add('office-mode');
   let name = '', ext = 'docx', ready = false;
   const bar = document.createElement('div'); bar.className = 'office-bar';
-  bar.innerHTML = '<span class="ob-dot"></span><span class="ob-t">Savienojas ar Office…</span><button type="button" class="ob-btn" disabled>Pārbaudīt vēlreiz</button>';
+  bar.innerHTML = '<span class="ob-dot"></span><span class="ob-t">Savienojas ar Office…</span><button type="button" class="ob-ver" title="Pārbaudīt atjauninājumus">v' + (typeof VERSION !== 'undefined' ? VERSION.split(' ')[0] : '') + '</button><button type="button" class="ob-btn" disabled>Pārbaudīt vēlreiz</button>';
+  bar.querySelector('.ob-ver').addEventListener('click', () => window.ckCheckUpdate && window.ckCheckUpdate(true));
   document.body.insertBefore(bar, document.body.firstChild);
   const say = t => { bar.querySelector('.ob-t').textContent = t; };
   const btn = bar.querySelector('.ob-btn');

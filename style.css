@@ -661,3 +661,5 @@ body.loading-files #drop,body.loading-files #btn-folder{opacity:.55;pointer-even
   .card-body .btn-row,.card-body .viewbtns{flex-wrap:wrap}
   .card-body button{font-size:13.5px}
 }
+.office-bar .ob-ver{font:inherit;font-size:12px;padding:4px 7px;border-radius:7px;border:1px solid var(--line);background:transparent;color:var(--mute);cursor:pointer}
+.office-mode #ck-update{left:8px;right:8px;bottom:8px;max-width:none}

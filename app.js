@@ -1216,7 +1216,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.10.0 · 2026-12-13';
+const VERSION = '2.10.1 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1380,13 +1380,15 @@ window.__fp = { analyzeFile, analyzeLink, results };
 (function(){
   if(!/^https?:/.test(location.protocol)) return;
   const cur = VERSION.split(' ')[0]; let shown = '';
+  // Office panelī alert() nedarbojas — ziņa joslā
+  const note = m => { const b=document.querySelector('.office-bar .ob-t'); if(b){ b.textContent=m; return; } try{ alert(m); }catch(e){} };
   async function check(manual){
     try{
       const t = await (await fetch('app.js?v=' + Date.now(), {cache:'no-store'})).text();
       const m = t.match(/const VERSION = '([^' ]+)/); const v = m && m[1];
       if(v && v !== cur){ show(v); return true; }
-      if(manual) alert('Tev ir jaunākā CHEAKER versija (v' + cur + ').');
-    }catch(e){ if(manual) alert('Neizdevās pārbaudīt atjauninājumus.'); }
+      if(manual) note('Tev ir jaunākā CHEAKER versija (v' + cur + ').');
+    }catch(e){ if(manual) note('Neizdevās pārbaudīt atjauninājumus.'); }
     return false;
   }
   function show(v){
@@ -1404,7 +1406,7 @@ window.__fp = { analyzeFile, analyzeLink, results };
     el.querySelector('.later').onclick=el.querySelector('.u-x').onclick=()=>el.remove();
     document.body.appendChild(el);
   }
-  setTimeout(check, 10000);
+  setTimeout(check, OFFICE_MODE ? 2500 : 10000);
   setInterval(()=>{ if(document.visibilityState==='visible') check(); }, 30*60*1000);
   document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') check(); });
   window.ckCheckUpdate = check;
