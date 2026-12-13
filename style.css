@@ -669,3 +669,5 @@ body.loading-files #drop,body.loading-files #btn-folder{opacity:.55;pointer-even
 html.office-mode,html.office-mode body{overflow-x:clip;max-width:100%}
 .office-mode #ck-update{left:8px!important;right:8px!important;top:52px!important;width:auto!important;max-width:none!important;transform:none!important;animation:none!important}
 .et-h{margin:14px 0 6px;font-size:14px}
+.etx{display:block;margin-top:3px;font-family:var(--font,inherit);font-size:12.5px;line-height:1.4;color:var(--mute);white-space:normal}
+.etgx{flex-basis:100%;font-weight:400;font-size:12.5px;color:var(--mute)}

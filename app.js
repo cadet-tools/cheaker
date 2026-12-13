@@ -933,13 +933,49 @@ function etHtml(r){
   const et = etHtmlRaw(r);
   return (meta ? `<div class="etbar"><input class="et-filter" type="search" placeholder="Meklēt metadatos…" aria-label="Meklēt metadatos"></div>${meta}<h4 class="et-h">ExifTool</h4>` : '') + et.replace(/^<div class="etbar"><input class="et-filter"[^>]*>/, meta ? '<div class="etbar">' : '$&');
 }
+/* ExifTool tagu skaidrojumi latviski */
+const ET_X = [
+  [/^ZipModifyDate$/, v => /^1980:01:01/.test(v) ? 'Datums ZIP iepakojumā. 1980-01-01 ir “tukšs” datums, ko liek Microsoft Office un daudzas programmas — tas ir normāli un neko neliecina.' : 'Datums, kad fails ievietots ZIP iepakojumā (pēdējā saglabāšana).'],
+  [/^ZipRequiredVersion$/, 'Minimālā ZIP versija faila atvēršanai — tehniska informācija.'],
+  [/^ZipBitFlag$/, 'ZIP ieraksta tehniskie karodziņi (šifrēšana, kodējums).'],
+  [/^ZipCompression$/, 'ZIP saspiešanas metode (parasti Deflated).'],
+  [/^ZipCRC$/, 'Pirmā ZIP ieraksta kontrolsumma — tehniska.'],
+  [/^ZipCompressedSize$/, 'Pirmā ZIP ieraksta izmērs saspiestā veidā.'],
+  [/^ZipUncompressedSize$/, 'Pirmā ZIP ieraksta izmērs nesaspiestā veidā.'],
+  [/^ZipFileName$/, 'Pirmā faila nosaukums ZIP iekšpusē. Office failos parasti “[Content_Types].xml”.'],
+  [/^ExifToolVersion$/, 'ExifTool programmas versija, ar kuru skenēts.'],
+  [/^Warning$/, v => /Archive::Zip/.test(v) ? 'ExifTool pārlūka versija nevar atvērt Office (.pptx/.docx) iepakojuma iekšpusi, tāpēc autoru, laikus un lietotni šeit nerāda. CHEAKER tos nolasa pats — skaties “Metadati” augstāk. Tā nav kļūda failā.' : 'ExifTool brīdinājums par faila nolasīšanu.'],
+  [/^FileType$/, 'Faila tips pēc satura (nevis pēc nosaukuma).'],
+  [/^FileTypeExtension$/, 'Paplašinājums, kas atbilst faila saturam. Ja atšķiras no nosaukuma — fails pārdēvēts.'],
+  [/^MIMEType$/, 'Faila tips interneta formātā.'],
+  [/^(Software|CreatorTool|Producer|Application)$/, 'Programma, ar kuru fails izveidots vai saglabāts. Šeit redz AI rīkus, ģeneratorus, Canva u.c.'],
+  [/^(Creator|Author|Artist|LastModifiedBy)$/, 'Autors vai lietotājs, kas fails izveidoja/saglabāja.'],
+  [/^(CreateDate|DateTimeOriginal|DateCreated)$/, 'Izveides laiks (pēc faila iekšējiem datiem).'],
+  [/^(ModifyDate|MetadataDate|FileModifyDate)$/, 'Pēdējās maiņas laiks.'],
+  [/^(Make|Model)$/, 'Kameras vai telefona ražotājs/modelis — ja ir, attēls uzņemts ar ierīci.'],
+  [/^LensModel$/, 'Kameras objektīvs.'],
+  [/^GPS/, 'Atrašanās vieta, kur uzņemts attēls.'],
+  [/^DigitalSourceType$/, v => /trainedAlgorithmicMedia/i.test(v) ? 'Attēls ģenerēts ar AI (oficiāls IPTC marķējums).' : 'Attēla izcelsmes veids (kamera, skenēts, AI u.c.).'],
+  [/^History(Action|SoftwareAgent|When|Changed)/, 'Rediģēšanas vēsture: kādas darbības un ar kādu programmu veiktas.'],
+  [/^(Description|ImageDescription|Comment|UserComment|Subject|Title)$/, 'Apraksts vai komentārs, ko ierakstījusi programma vai autors. AI rīki šeit mēdz atstāt uzvedni (prompt).'],
+  [/^(Parameters|Prompt)$/, 'AI ģenerēšanas parametri / uzvedne — skaidra AI pazīme.'],
+  [/^(Copyright|Rights|Credit)$/, 'Autortiesību vai avota norāde.'],
+  [/^(DocumentID|InstanceID|OriginalDocumentID)$/, 'Adobe/XMP dokumenta identifikators — vienāds ID dažādos failos nozīmē kopīgu izcelsmi.'],
+  [/^(ImageWidth|ImageHeight|ImageSize|Megapixels)$/, 'Attēla izmēri pikseļos.'],
+  [/^(Encoder|HandlerType|CompressorName|MajorBrand)$/, 'Video/audio kodētājs vai ierakstītāja programma.'],
+  [/^Duration$/, 'Ieraksta garums.'],
+  [/^(PageCount|PDFVersion|Linearized)$/, 'PDF tehniskā informācija.'],
+  [/^(XMPToolkit)$/, 'Programma, kas ierakstīja XMP metadatus.'],
+];
+function etExplain(name, val){ for(const [re, x] of ET_X) if(re.test(name)) return typeof x==='function' ? x(String(val)) : x; return ''; }
+const ET_GROUP_X = { ExifTool:'Informācija par pašu skenēšanu.', File:'Faila pamatinformācija (tips, izmērs).', ZIP:'ZIP iepakojums — .pptx/.docx/.xlsx faili ir ZIP arhīvi. Tie apraksta iepakojumu, nevis saturu.', XMP:'Adobe XMP metadati — autors, programmas, rediģēšanas vēsture.', EXIF:'Kameras/attēla metadati.', IFD0:'Attēla pamata EXIF dati.', ExifIFD:'Detalizēti uzņemšanas dati.', GPS:'Atrašanās vieta.', IPTC:'Ziņu/fotogrāfiju apraksta dati.', ICC_Profile:'Krāsu profils.', PDF:'PDF dokumenta dati.', QuickTime:'Video/audio dati.', Composite:'ExifTool aprēķinātas vērtības.' };
 function etHtmlRaw(r){
   if(r.exiftool){
     const groups = {}; for(const [k,v] of Object.entries(r.exiftool.tags)){ const [g,...rest]=k.split(':'); const name=rest.length?rest.join(':'):g; (groups[rest.length?g:'Cits'] ||= []).push([name, typeof v==='object'?JSON.stringify(v):String(v)]); }
     const hl = Object.entries(groups).flatMap(([g,rows])=>rows.filter(([n])=>ET_HL.test(n)).map(([n,v])=>[g,n,v]));
     return `<div class="etbar"><input class="et-filter" type="search" placeholder="Meklēt tagu vai vērtību…" aria-label="Meklēt ExifTool tagos"><span class="muted small">${r.exiftool.count} tagi · ${Object.keys(groups).length} grupas · skenēts ${esc(fmtDate(r.exiftool.at))}</span></div>
-      ${hl.length?`<div class="ethl"><b>Svarīgākie tagi</b><div class="kv">${hl.slice(0,40).map(([g,n,v])=>`<div>${esc(n)} <span class="etg">${esc(g)}</span></div><div>${esc(v.length>400?v.slice(0,400)+'…':v)}</div>`).join('')}</div></div>`:''}
-      ${Object.entries(groups).map(([g,rows])=>`<details class="etgroup"><summary>${esc(g)} <span class="cnt">(${rows.length})</span></summary><div class="tablewrap"><table class="ettab">${rows.map(([n,v])=>`<tr class="${ET_HL.test(n)?'hl':''}"><td>${esc(n)}</td><td class="mono">${esc(v.length>1500?v.slice(0,1500)+'…':v)}</td></tr>`).join('')}</table></div></details>`).join('')}`;
+      ${hl.length?`<div class="ethl"><b>Svarīgākie tagi</b><div class="kv">${hl.slice(0,40).map(([g,n,v])=>{ const x=etExplain(n,v); return `<div>${esc(n)} <span class="etg">${esc(g)}</span></div><div>${esc(v.length>400?v.slice(0,400)+'…':v)}${x?`<small class="etx">${esc(x)}</small>`:''}</div>`; }).join('')}</div></div>`:''}
+      ${Object.entries(groups).map(([g,rows])=>`<details class="etgroup"><summary>${esc(g)} <span class="cnt">(${rows.length})</span>${ET_GROUP_X[g]?`<span class="etgx">${esc(ET_GROUP_X[g])}</span>`:''}</summary><div class="tablewrap"><table class="ettab">${rows.map(([n,v])=>`<tr class="${ET_HL.test(n)?'hl':''}"><td>${esc(n)}</td><td><span class="mono">${esc(v.length>1500?v.slice(0,1500)+'…':v)}</span>${(x=>x?`<small class="etx">${esc(x)}</small>`:'')(etExplain(n,v))}</td></tr>`).join('')}</table></div></details>`).join('')}`;
   }
   if(FILES.has(r.id)) return `<div class="etrun"><button class="primary et-run" data-i="${r.idx}">${I('scan')} Palaist pilno skenēšanu</button><span class="hint">ExifTool 13.42 tavā pārlūkā. Pirmajā reizē ielādē ~7,5 MB (pēc tam pārlūks to atceras). Fails netiek augšupielādēts.</span></div>`;
   return `<p class="hint">${I('alert','il')} Fails šajā sesijā nav pieejams (rezultāts atjaunots no saglabātajiem). Ievelc failu vēlreiz, lai palaistu ExifTool.</p>`;
@@ -1229,7 +1265,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.10.7 · 2026-12-13';
+const VERSION = '2.10.8 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
