@@ -1229,7 +1229,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.10.4 · 2026-12-13';
+const VERSION = '2.10.5 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1436,8 +1436,12 @@ function openMedia(r, mi){
   const o = document.createElement('div'); o.id='mview'; o.innerHTML = `<div class="mv-box"><div class="mv-hd"><b>${esc(m.name)}</b><button type="button" class="mv-x" aria-label="Aizvērt">✕</button></div>${m.url?`<img src="${m.url}" alt="">`:'<p class="hint">Priekšskatījums nav pieejams.</p>'}
     <div class="mv-where">${w.length ? w.map((x,k)=>`<button type="button" class="mgoto" data-mi="${mi}" data-w="${k}">${x.wm?'💧 ':''}Rādīt darbā: ${esc(x.where)}${x.k>=0?` (${x.k+1}. attēls)`:''}</button>`).join('') : '<span class="hint">Vieta darbā nav nosakāma (attēls var būt sagatavē vai neizmantots).</span>'}</div>
     ${m.info&&Object.keys(m.info.fields||{}).length?`<details><summary>Attēla metadati</summary><div class="kv">${Object.entries(m.info.fields).map(([k,v])=>`<div>${esc(k)}</div><div>${esc(v)}</div>`).join('')}</div></details>`:''}</div>`;
-  o.addEventListener('click', e=>{ if(e.target===o || e.target.closest('.mv-x')) closeMedia(); });
-  const card = document.getElementById('card'+r.idx); (card||document.body).appendChild(o);
+  o.addEventListener('click', e=>{
+    if(e.target===o || e.target.closest('.mv-x')) return closeMedia();
+    const mg = e.target.closest('.mgoto'); if(mg){ const w=(m.where||[])[+mg.dataset.w]; closeMedia(); if(w){ if(window.ckOfficeGoto) window.ckOfficeGoto(r, w.where, '', w, m); openLocation(r, w.where, w.near||'', true); } }
+  });
+  // pie body — kartītes animācija (transform) citādi “ieslēdz” pārklājumu kartītes robežās
+  document.body.appendChild(o);
 }
 function closeMedia(){ document.getElementById('mview')?.remove(); }
 document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeMedia(); });
