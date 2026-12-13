@@ -919,7 +919,21 @@ function etSignals(r){
   const lat = t['Composite:GPSLatitude']||t['EXIF:GPSLatitude'], lon = t['Composite:GPSLongitude']||t['EXIF:GPSLongitude'];
   if(lat!=null && lon!=null && typeof lat==='number' && typeof lon==='number') addMeta(r,'Atrašanās vieta','Karte (OpenStreetMap)', `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`);
 }
+function metaGroupsHtml(r){
+  if(!r.meta.length) return '';
+  const g = {}; r.meta.forEach(([sec,k,v,flag])=>{ (g[sec] ||= []).push([k,v,flag]); });
+  const KEY = /autor|saglabāj|lietotne|programma|izveid|mainīt|rediģ|revīzij|aprakst|ūdenszīm|nosaukum|uzņēmum|sagatav|veidne/i;
+  const hl = r.meta.filter(([,k])=>KEY.test(k));
+  const cell = v => /^https?:\/\//.test(String(v)) ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(v)}</a>` : esc(String(v));
+  return `${hl.length?`<div class="ethl"><b>Galvenais</b><div class="kv">${hl.slice(0,16).map(([s,k,v,f])=>`<div>${esc(k)} <span class="etg">${esc(s)}</span></div><div class="${f==='flag'?'flag':''}">${cell(v)}</div>`).join('')}</div></div>`:''}
+    ${Object.entries(g).map(([s,rows])=>`<details class="etgroup" open><summary>${esc(s)} <span class="cnt">(${rows.length})</span></summary><div class="tablewrap"><table class="ettab">${rows.map(([k,v,f])=>`<tr class="${f==='flag'?'hl':''}"><td>${esc(k)}</td><td>${cell(v)}</td></tr>`).join('')}</table></div></details>`).join('')}`;
+}
 function etHtml(r){
+  const meta = metaGroupsHtml(r);
+  const et = etHtmlRaw(r);
+  return (meta ? `<div class="etbar"><input class="et-filter" type="search" placeholder="Meklēt metadatos…" aria-label="Meklēt metadatos"></div>${meta}<h4 class="et-h">ExifTool</h4>` : '') + et.replace(/^<div class="etbar"><input class="et-filter"[^>]*>/, meta ? '<div class="etbar">' : '$&');
+}
+function etHtmlRaw(r){
   if(r.exiftool){
     const groups = {}; for(const [k,v] of Object.entries(r.exiftool.tags)){ const [g,...rest]=k.split(':'); const name=rest.length?rest.join(':'):g; (groups[rest.length?g:'Cits'] ||= []).push([name, typeof v==='object'?JSON.stringify(v):String(v)]); }
     const hl = Object.entries(groups).flatMap(([g,rows])=>rows.filter(([n])=>ET_HL.test(n)).map(([n,v])=>[g,n,v]));
@@ -984,9 +998,8 @@ function renderCard(r){
       ${r.lab?`<details class="labbox"><summary>${I('chat','sm')} Valoda un loģika <span class="cnt">— ${r.lab.spell?`${r.lab.spell.occurrences} pareizrakstības kļūdas ${r.lab.spell.checked} vārdos`:'pareizrakstība nav pieejama'}${r.lab.issues.length?` · ${r.lab.issues.length} konsekvences piezīmes`:''}${r.lab.foreign.length?` · ${r.lab.foreign.length} svešvalodas rindkopas`:''}</span></summary>${labHtml(r)}</details>`:''}
       ${r.style?`<details><summary>${I('chart','sm')} Satura un stila analīze <span class="cnt">${r.style.index!=null?'(indekss '+r.style.index+'/100)':''}</span></summary>${styleHtml(r.style)}</details>`:''}
       ${r.isLink?'':renderMsgBox(r)}
-      ${r.isLink?'':`<details class="etbox"${r.etOpen?' open':''} data-i="${r.idx}" data-okey="etOpen"><summary>${I('scan','sm')} Pilna ExifTool analīze <span class="cnt">— ${r.exiftool?r.exiftool.count+' tagi':'visi metadati, arī video/audio'}</span></summary>${etHtml(r)}</details>`}
+      ${r.isLink?'':`<details class="etbox"${r.etOpen?' open':''} data-i="${r.idx}" data-okey="etOpen"><summary>${I('scan','sm')} Metadati un ExifTool <span class="cnt">— ${r.meta.length} ieraksti${r.exiftool?' + '+r.exiftool.count+' ExifTool tagi':''}</span></summary>${etHtml(r)}</details>`}
       ${unitHtml?`<details class="contentbox"${r.contentOpen?' open':''} data-i="${r.idx}" data-okey="contentOpen"><summary>Saturs — teksts <span class="cnt">(${units.length})</span></summary>${unitHtml}</details>`:''}
-      ${metaHtml?`<details><summary>Metadati <span class="cnt">(${r.meta.length})</span></summary><div class="kv">${metaHtml}</div></details>`:''}
       ${linkHtml?`<details><summary>Saites <span class="cnt">(${r.links.length})</span></summary>${linkHtml}</details>`:''}
       ${mediaHtml?`<details><summary>Attēli un mediji <span class="cnt">(${r.media.length})</span></summary>${mediaHtml}</details>`:''}
       ${r.thumb?`<details><summary>Priekšskatījums</summary><img class="thumb" src="${r.thumb}" alt=""></details>`:''}
@@ -1216,7 +1229,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.10.3 · 2026-12-13';
+const VERSION = '2.10.4 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
