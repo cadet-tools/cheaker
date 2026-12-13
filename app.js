@@ -299,6 +299,7 @@ function drawingText(doc){
 async function pptxContent(r, zip, read){
   const pres = xml(await read('ppt/presentation.xml'));
   const prels = await relsOf(zip,'ppt/presentation.xml');
+  r.slideIds = [...pres.getElementsByTagNameNS('*','sldId')].map(s=>+s.getAttribute('id')||0);
   let order = [...pres.getElementsByTagNameNS('*','sldId')].map(s=>{ const rid=s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||s.getAttribute('r:id'); const rel=prels.find(x=>x.id===rid); return rel?resolvePath('ppt/presentation.xml',rel.target):null; }).filter(Boolean);
   if(!order.length) order = Object.keys(zip.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));
   let i=0;
@@ -1265,7 +1266,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.11.0 · 2026-12-13';
+const VERSION = '2.11.1 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {

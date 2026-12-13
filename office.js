@@ -91,8 +91,15 @@
       if (isPpt) {
         const n = (w && w.slide) || +((where.match(/Slaids\s+(\d+)/) || [])[1] || 0);
         if (!n) return;
-        await new Promise(res => Office.context.document.goToByIdAsync(n, Office.GoToType.Index, () => res()));
-        toast(/piezīmes/.test(where) ? `Slaids ${n} — runātāja piezīmes ir zem slaida (View → Notes)` : `Atvērts slaids ${n}`);
+        const go = (id, type) => new Promise(res => { try { Office.context.document.goToByIdAsync(id, type, x => res(x && x.status === Office.AsyncResultStatus.Succeeded ? '' : (x && x.error && x.error.message) || 'kļūda')); } catch (e) { res(e.message); } });
+        // 1) pēc slaida ID (no prezentācijas), 2) pēc numura, 3) pirmais + “nākamais” n−1 reizes
+        let err = 'nav ID'; const sid = r && r.slideIds && r.slideIds[n - 1];
+        if (sid) err = await go(sid, Office.GoToType.Slide);
+        if (err) err = await go(n, Office.GoToType.Index);
+        if (err && Office.Index) { err = await go(Office.Index.First, Office.GoToType.Index); for (let k = 1; !err && k < n; k++) err = await go(Office.Index.Next, Office.GoToType.Index); }
+        if (err) return toast(`Neizdevās atvērt slaidu ${n}: ${err}`);
+        if (/piezīmes/.test(where)) { toast(`Slaids ${n} — piezīmju teksts iezīmēts panelī (piezīmju logu programmā atver: View → Notes)`); }
+        else toast(`Atvērts slaids ${n}`);
         return;
       }
       await Word.run(async ctx => {
