@@ -162,7 +162,7 @@ if(document.readyState==='loading')addEventListener('DOMContentLoaded',function(
 /* ---------- atvēršana ---------- */
 async function openViewer(r){
   closeViewer();
-  if(!FILES.has(r.id)){ alert('Fails šajā sesijā nav pieejams (atjaunots no saglabātajiem). Ievelc to vēlreiz.'); return; }
+  if(!FILES.has(r.id)){ { const s=document.getElementById('status'); if(s) s.textContent='Fails šajā sesijā nav pieejams (atjaunots no saglabātajiem). Ievelc to vēlreiz.'; return; } }
   VIEW.r=r; VIEW.marks=collectMarks(r);
   const ov=document.createElement('div'); ov.id='viewer'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-label','Darba skatītājs');
   const counts = {}; VIEW.marks.forEach(m=>counts[m.type]=(counts[m.type]||0)+1);

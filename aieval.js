@@ -128,7 +128,7 @@ ${a&&a.refList?`\n=== AVOTU SARAKSTS ===\n${a.refList.map((x,i)=>`${i+1}. ${x.t}
     if(e.target.closest('.ai-copy')){ copyText(e.target.closest('.ai-copy'), r.aiEval?.text||''); return; }
     if(e.target.closest('.ai-load')){ const b=e.target.closest('.ai-load'); b.disabled=true; b.textContent='…';
       try{ const list=await models(); const c=cfg(), pref=PROV[c.provider].pref; setCfg({...c, models:list, model:c.model&&list.includes(c.model)?c.model:(list.find(m=>pref.test(m))||list[0]||'')}); }
-      catch(x){ alert('Neizdevās ielādēt modeļus: '+x.message); } redraw(r); return; }
+      catch(x){ r.aiEval={error:'Neizdevās ielādēt modeļus: '+x.message}; } redraw(r); return; }
     if(e.target.closest('.ai-run')){
       if(!ready()) return;
       r._aiBusy=true; r._aiSet=false; redraw(r);

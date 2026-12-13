@@ -1,6 +1,6 @@
 /* Failu pārbaude — viss notiek pārlūkā. Bibliotēkas: JSZip, exifr, SheetJS (CFB), pdf.js (ielādē pēc vajadzības). */
 'use strict';
-const VERSION = '2.21.0 · 2026-12-13';
+const VERSION = '2.21.1 · 2026-12-13';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

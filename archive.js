@@ -60,6 +60,7 @@
       <p class="hint">Salīdzina 5 vārdu virknes ar visiem šajā pārlūkā pārbaudītajiem darbiem. Citāti pēdiņās, literatūras saraksts, izslēgtais uzdevuma teksts un kopīgās veidnes (teksts, kas ir 3+ citos darbos, piem., titullapa, apliecinājums) netiek skaitīti. Arhīvu pārvaldi izvēlnē ☰ → Darbu arhīvs.</p></details>`;
   };
   // Pārvaldības logs
+  const ckNote = m => { const s = document.getElementById('status'); if (s) s.textContent = m; };
   window.ckArchiveDialog = async function () {
     let d = document.getElementById('arch-dlg'); if (!d) { d = document.createElement('dialog'); d.id = 'arch-dlg'; d.className = 'arch-dlg'; document.body.appendChild(d); }
     const all = (await DB.all().catch(() => [])).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -74,8 +75,8 @@
       <div class="arch-btns"><button type="button" id="ar-exp">Eksportēt</button><label class="btn-like">Importēt<input type="file" id="ar-imp" accept=".json" hidden></label><button type="button" id="ar-clr" class="danger">Dzēst arhīvu</button><button value="ok" class="primary">Saglabāt</button></div></form>`;
     d.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await DB.del(b.dataset.del); b.parentNode.remove(); });
     d.querySelector('#ar-exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ cheakerArchive: 1, works: all })])); a.download = 'cheaker-arhivs-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); };
-    d.querySelector('#ar-imp').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); let n = 0; for (const w of j.works || []) if (w.id && Array.isArray(w.h)) { await DB.put(w); n++; } alert(`Importēti ${n} darbi.`); d.close(); ckArchiveDialog(); } catch (err) { alert('Nevar nolasīt failu.'); } };
-    d.querySelector('#ar-clr').onclick = async () => { if (confirm('Dzēst visu darbu arhīvu šajā pārlūkā?')) { await DB.clear(); d.close(); ckArchiveDialog(); } };
+    d.querySelector('#ar-imp').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); let n = 0; for (const w of j.works || []) if (w.id && Array.isArray(w.h)) { await DB.put(w); n++; } ckNote(`Importēti ${n} darbi.`); d.close(); ckArchiveDialog(); } catch (err) { ckNote('Nevar nolasīt failu.'); } };
+    d.querySelector('#ar-clr').onclick = async () => { if (await confirmBox('Dzēst arhīvu?', 'Tiks dzēsts viss darbu arhīvs šajā pārlūkā.', 'Dzēst')) { await DB.clear(); d.close(); ckArchiveDialog(); } };
     d.onclose = () => { if (d.returnValue !== 'ok') return; LS('ck-arch-on', d.querySelector('#ar-on').checked ? '1' : '0'); LS('ck-arch-group', d.querySelector('#ar-group').value.trim()); LS('ck-arch-excl', d.querySelector('#ar-excl').value); };
     d.returnValue = ''; d.showModal();
   };
