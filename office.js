@@ -112,7 +112,7 @@
         if (err && Office.Index) { err = await go(Office.Index.First, Office.GoToType.Index); for (let k = 1; !err && k < n; k++) err = await go(Office.Index.Next, Office.GoToType.Index); }
         const tgt = window.slideTarget ? slideTarget(r, n, { quote, where, path: m && m.path }).t : null;
         // Microsoft 365 / tīmeklī: atlasa pašu elementu un tekstu PowerPoint
-        if (Office.context.requirements.isSetSupported('PowerPointApi', '1.5') && window.PowerPoint) {
+        if (Office.context.requirements && Office.context.requirements.isSetSupported('PowerPointApi', '1.5') && window.PowerPoint) {
           try { await PowerPoint.run(async ctx => {
             const sl = ctx.presentation.slides; sl.load('items/id'); await ctx.sync(); const s = sl.items[n - 1]; if (!s) return;
             ctx.presentation.setSelectedSlides([s.id]); await ctx.sync(); if (!tgt) return;

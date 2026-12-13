@@ -62,7 +62,7 @@
     try {
       if (btn) btn.disabled = true; say('Veido iezīmētu kopiju…');
       const { zip, count } = await build(r);
-      if (window.PowerPoint && PowerPoint.createPresentation && Office.context.requirements.isSetSupported('PowerPointApi', '1.1')) {
+      if (window.PowerPoint && PowerPoint.createPresentation && Office.context.requirements && Office.context.requirements.isSetSupported('PowerPointApi', '1.1')) {
         const b64 = await zip.generateAsync({ type: 'base64' });
         await PowerPoint.createPresentation(b64);
         say(`Atvērta iezīmēta kopija jaunā logā (${count} elementi sarkanā rāmī). Oriģināls nav mainīts.`);
