@@ -11,6 +11,7 @@
       <button data-m="check">${ic('reset')}Pārbaudīt atjauninājumus</button>
       <button data-m="force">${ic('force')}<span>Piespiedu atjaunināšana<small>ielādē visus failus no jauna</small></span></button>
       <hr>
+      ${office ? '' : `<button data-m="arch">${ic('list')}<span>Darbu arhīvs<small>salīdzināšana ar iepriekš pārbaudītajiem</small></span></button>`}
       <button data-m="theme">${ic('theme')}Gaišā / tumšā tēma</button>
       ${office ? '' : `<button data-m="persist">${ic(persist ? 'check' : 'save')}Saglabāt rezultātus pārlūkā${persist ? ' — ieslēgts' : ''}</button>`}
       <hr>
@@ -26,6 +27,7 @@
     const b = e.target.closest('button[data-m]'); if (!b) return; const m = b.dataset.m; pop.hidden = true;
     if (m === 'check') window.ckCheckUpdate && window.ckCheckUpdate(true);
     else if (m === 'force') window.ckHardReload && window.ckHardReload();
+    else if (m === 'arch') window.ckArchiveDialog && window.ckArchiveDialog();
     else if (m === 'theme') document.getElementById('theme')?.click();
     else if (m === 'persist') document.getElementById('persist')?.click();
     else if (m === 'mark') { const r = (typeof results !== 'undefined') && results[results.length - 1]; if (r && window.ckMarkedCopy) window.ckMarkedCopy(r); }

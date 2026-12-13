@@ -746,3 +746,13 @@ div.ck-menu > button{justify-content:flex-start!important;text-align:left!import
 .font-row{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px}.font-h{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .font-bar{height:6px;border-radius:9px;background:var(--line);margin:6px 0;overflow:hidden}.font-bar i{display:block;height:100%}
 .font-b{font-size:12.5px;margin:3px 0;overflow-wrap:anywhere}
+.archbox.arch-hi>summary{color:#e5484d}
+.arch-dlg{max-width:560px;width:calc(100% - 24px);border:1px solid var(--line);border-radius:14px;background:var(--card,#fff);color:var(--ink);padding:0}
+.arch-dlg::backdrop{background:rgba(0,0,0,.4)}.arch-in{padding:18px;display:grid;gap:10px}.arch-in h3{margin:0}
+.arch-in textarea,.arch-in input:not([type]){width:100%;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;box-sizing:border-box}
+.arch-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.arch-list{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.arch-list div{display:flex;gap:8px;align-items:center;padding:4px 8px;font-size:13px;border-bottom:1px solid var(--line)}.arch-list span:first-child{flex:1;overflow-wrap:anywhere}
+.arch-list button{border:0;background:none;color:#e5484d;cursor:pointer}
+.arch-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.arch-btns>*{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+.arch-btns .primary{background:var(--accent);color:#fff;border-color:var(--accent)}.arch-btns .danger{color:#e5484d}
+.arch-btns button.danger,.arch-dlg .arch-btns button.danger{background:transparent!important;color:#e5484d!important;border-color:#e5484d!important}

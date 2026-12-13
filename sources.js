@@ -99,6 +99,13 @@
       const title = u.pathname.split('/wiki/')[1];
       api = `https://${u.hostname}/api/rest_v1/page/summary/${title}`;
       const j = await (await fetch(api)).json(); out = { title: j.title, desc: (j.extract || '').slice(0, 500), thumb: j.thumbnail && j.thumbnail.source };
+      try { // viss raksta teksts → cik darba teksta pārrakstīts vārds vārdā
+        const full = await (await fetch(`https://${u.hostname}/w/api.php?action=query&prop=extracts&explaintext=1&format=json&origin=*&titles=${title}`)).json();
+        const txt = (Object.values(full.query.pages)[0] || {}).extract || '';
+        const tk = t => String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) || [], sh = t => { const w = tk(t), o = new Set(); for (let i = 0; i + 5 <= w.length; i++) o.add(w.slice(i, i + 5).join(' ')); return o; };
+        const A = sh(txt), doc = (typeof results !== 'undefined' ? results : []).find(x => x.srcs && x.srcs.entries.includes(e));
+        if (doc) { const D = sh(doc.text); let n = 0; for (const x of D) if (A.has(x)) n++; out.copy = { n, pct: D.size ? Math.round(n / D.size * 100) : 0 }; }
+      } catch (err) { }
       const sw = new Set(words(j.extract)); out.checks = (e.match || []).map(m => { const c = words(m.ctx).filter(w => sw.has(w)); return `${m.where}: ${c.length >= 3 ? '✓ raksts satur šīs tēmas vārdus' : c.length ? '~ daļēji sakrīt' : '✗ raksta sākumā nav šo vārdu'} (${c.length})`; });
     } else throw new Error('šim avotam tiešā pārbaude nav pieejama');
     return out;

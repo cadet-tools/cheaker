@@ -803,6 +803,7 @@ async function analyzeFile(file){
       html: r.htmlCode||null, academic: r.academic ? {keys:Object.keys(r.academic).slice(0,12)} : undefined,
       notes:r.notes, facts:{app:f.app, creator:f.creator||null, lastBy:f.lastBy||null, created:f.created||null, modified:f.modified||null, totalTime:f.totalTime??null, canvaId:f.canvaId||null},
       zip:r.zip||null, links:r.links.length, media:r.media.length, metaCount:r.meta.length }); }catch(e){ console.warn(e); }
+  try{ if(window.ckArchive) await ckArchive(r); }catch(e){ console.warn('arhīvs', e); }
   return r;
 }
 
@@ -1196,6 +1197,7 @@ function renderCard(r){
       ${r.isLink?'':`<div class="quick"><button class="view-open accent" data-i="${r.idx}" title="Atvērt darbu ar iezīmētām analizētajām vietām">${I('eye')} Skatīt darbu ar iezīmēm</button><button class="primary quick-copy" data-i="${r.idx}">${I('send')} Kopēt kopsavilkumu izglītojamajam</button><button class="quick-open" data-i="${r.idx}">${I('edit')} Skatīt / labot kopsavilkumu</button></div>`}
       <div class="score">punkti ${r.score} · augstas ${counts('high')} · vidējas ${counts('med')} · zemas ${counts('low')} · patstāvīga darba ${counts('ok')}</div>
       ${r.notes.map(n=>`<p class="hint">${I('alert','il')} ${esc(n)}</p>`).join('')}
+      ${window.archHtml?archHtml(r):''}
       ${hiddenHtml(r)}
       ${srcHtml(r)}
       ${originHtml(r)}
@@ -1437,7 +1439,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.18.0 · 2026-12-13';
+const VERSION = '2.19.0 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1785,7 +1787,7 @@ document.addEventListener('click', async e=>{
   const b = e.target.closest('.src-an'); if(!b) return;
   const card=b.closest('article.card'), r=results.find(x=>'card'+x.idx===card.id), k=+b.closest('.src').dataset.si, en=r&&r.srcs.entries[k], out=b.nextElementSibling; if(!en) return;
   b.disabled=true; out.textContent='Nolasa…';
-  try{ const w = await wikiCheck(en); out.innerHTML = `${w.thumb?`<img src="${esc(w.thumb)}" alt="">`:''}<b>${esc(w.title||'')}</b>${w.author?`<div>Autors: ${esc(w.author)}</div>`:''}${w.license?`<div>Licence: ${esc(w.license)}</div>`:''}${w.desc?`<div class="hint">${esc(w.desc)}</div>`:''}${(w.checks||[]).map(c=>`<div>${esc(c)}</div>`).join('')}`; }
+  try{ const w = await wikiCheck(en); out.innerHTML = `${w.thumb?`<img src="${esc(w.thumb)}" alt="">`:''}<b>${esc(w.title||'')}</b>${w.author?`<div>Autors: ${esc(w.author)}</div>`:''}${w.license?`<div>Licence: ${esc(w.license)}</div>`:''}${w.desc?`<div class="hint">${esc(w.desc)}</div>`:''}${(w.checks||[]).map(c=>`<div>${esc(c)}</div>`).join('')}${w.copy?`<div>${w.copy.pct>=10?'<b class="flag">':''}${w.copy.pct}% darba teksta sakrīt ar šo rakstu vārds vārdā${w.copy.pct>=10?'</b>':''} (${w.copy.n} virknes)</div>`:''}`; }
   catch(err){ out.textContent = 'Neizdevās: '+err.message; }
   b.disabled=false;
 });
