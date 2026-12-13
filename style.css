@@ -697,3 +697,4 @@ html.office-mode,html.office-mode body{overflow-x:clip;max-width:100%}
 .ck-menu button span small{display:block}.ckm-h{display:flex;align-items:center;gap:6px}.ckm-h .logo{width:20px;height:20px}
 .ck-menu-btn .i{width:20px;height:20px;display:block}
 .ck-menu button{justify-content:flex-start!important;text-align:left!important}
+div.ck-menu > button{justify-content:flex-start!important;text-align:left!important;margin:0}
