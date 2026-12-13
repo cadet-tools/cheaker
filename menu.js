@@ -1,23 +1,24 @@
 /* CHEAKER izvēlne: iestatījumi, atjauninājumi, sadaļas (arī Word/PowerPoint panelī) */
 (function () {
   const office = /[?&]office=1\b/i.test(location.search);
-  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ck-menu-btn'; btn.setAttribute('aria-label', 'Izvēlne'); btn.innerHTML = '☰';
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ck-menu-btn'; btn.setAttribute('aria-label', 'Izvēlne'); btn.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-menu"/></svg>';
   const pop = document.createElement('div'); pop.className = 'ck-menu'; pop.hidden = true;
+  const ic = n => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
   const ver = () => (typeof VERSION !== 'undefined' ? VERSION.split(' ')[0] : '');
   function draw() {
     const persist = !office && (() => { try { return localStorage.getItem('cheaker-persist') === '1'; } catch (e) { return false; } })();
-    pop.innerHTML = `<div class="ckm-h">CHEAKER <span>v${ver()}</span></div>
-      <button data-m="check">↻ Pārbaudīt atjauninājumus</button>
-      <button data-m="force">⟳ Piespiedu atjaunināšana <small>ielādē visus failus no jauna</small></button>
+    pop.innerHTML = `<div class="ckm-h"><svg class="logo logo-sm" viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-cheaker"/></svg> CHEAKER <span>v${ver()}</span></div>
+      <button data-m="check">${ic('reset')}Pārbaudīt atjauninājumus</button>
+      <button data-m="force">${ic('force')}<span>Piespiedu atjaunināšana<small>ielādē visus failus no jauna</small></span></button>
       <hr>
-      <button data-m="theme">◐ Gaišā / tumšā tēma</button>
-      ${office ? '' : `<button data-m="persist">${persist ? '☑' : '☐'} Saglabāt rezultātus pārlūkā</button>`}
+      <button data-m="theme">${ic('theme')}Gaišā / tumšā tēma</button>
+      ${office ? '' : `<button data-m="persist">${ic(persist ? 'check' : 'save')}Saglabāt rezultātus pārlūkā${persist ? ' — ieslēgts' : ''}</button>`}
       <hr>
-      ${office ? '<button data-m="orig">📂 Pārbaudīt oriģinālo failu</button><button data-m="rerun">🔍 Pārbaudīt atvērto vēlreiz</button><hr>' : ''}
-      <button data-m="tab" data-v="instrukcija">📘 Instrukcija</button>
-      <button data-m="tab" data-v="par">ℹ Par rīku</button>
-      <button data-m="tab" data-v="privatums">🔒 Privātums</button>
-      <button data-m="tab" data-v="zurnals">🧾 Žurnāls</button>`;
+      ${office ? `<button data-m="orig">${ic('folder')}Pārbaudīt oriģinālo failu</button><button data-m="rerun">${ic('scan')}Pārbaudīt atvērto vēlreiz</button><hr>` : ''}
+      <button data-m="tab" data-v="instrukcija">${ic('book')}Instrukcija</button>
+      <button data-m="tab" data-v="par">${ic('info')}Par rīku</button>
+      <button data-m="tab" data-v="privatums">${ic('shield')}Privātums</button>
+      <button data-m="tab" data-v="zurnals">${ic('list')}Žurnāls</button>`;
   }
   btn.addEventListener('click', e => { e.stopPropagation(); if (pop.hidden) { draw(); pop.hidden = false; } else pop.hidden = true; });
   document.addEventListener('click', e => { if (!pop.hidden && !e.target.closest('.ck-menu')) pop.hidden = true; });

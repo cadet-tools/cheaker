@@ -692,3 +692,8 @@ html.office-mode,html.office-mode body{overflow-x:clip;max-width:100%}
 /* Office panelī atvērta sadaļa (Instrukcija u.c.) */
 .office-tab .office-nav,.office-tab .office-warn{display:none}
 .office-tab .top{display:block}.office-tab .top .tabs{display:flex}
+
+.ck-menu button{display:flex;align-items:flex-start;gap:10px}.ck-menu button .i{width:18px;height:18px;flex:none;margin-top:1px;color:var(--accent)}
+.ck-menu button span small{display:block}.ckm-h{display:flex;align-items:center;gap:6px}.ckm-h .logo{width:20px;height:20px}
+.ck-menu-btn .i{width:20px;height:20px;display:block}
+.ck-menu button{justify-content:flex-start!important;text-align:left!important}
