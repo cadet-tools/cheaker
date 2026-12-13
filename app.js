@@ -311,6 +311,7 @@ async function pptxContent(r, zip, read){
     rels.filter(x=>x.ext && x.type==='hyperlink').forEach(x=>r.links.push({url:x.target, where:'slaids '+i}));
     // attēlu alt teksti
     const alts=[...sd.getElementsByTagNameNS('*','cNvPr')].map(e=>e.getAttribute('descr')).filter(Boolean);
+    r.mediaWhere = r.mediaWhere || {}; rels.filter(x=>!x.ext && x.type==='image').forEach(x=>{ const p=resolvePath(sp,x.target); (r.mediaWhere[p]=r.mediaWhere[p]||[]).push({where:'Slaids '+i, slide:i}); });
     r.units.push({label:`Slaids ${i}${hidden?' (SLĒPTS)':''}`, text:drawingText(sd), notes, alts});
   }
   if(r.units.some(u=>u.notes)) addMeta(r,'Saturs','Slaidi ar runātāja piezīmēm', r.units.filter(u=>u.notes).length);
@@ -329,7 +330,10 @@ async function docxContent(r, zip, read){
     const ol=p.getElementsByTagNameNS(NS_W,'outlineLvl')[0]; const lvl = ol ? +(ol.getAttributeNS(NS_W,'val')||ol.getAttribute('w:val')) : st.ol; return lvl!=null && lvl<=2; };
   const body = doc.getElementsByTagNameNS(NS_W,'body')[0] || doc;
   const parts=[]; let cur={label:'Sākums', lines:[]}; const seenL={};
-  for(const p of body.getElementsByTagNameNS(NS_W,'p')){ const t=paraJoin(p,NS_W,'t'); if(!t.trim()) continue;
+  const drels = await relsOf(zip,'word/document.xml'); r.mediaWhere = r.mediaWhere || {}; let picK = 0;
+  for(const p of body.getElementsByTagNameNS(NS_W,'p')){ const t=paraJoin(p,NS_W,'t');
+    for(const bl of p.getElementsByTagNameNS('*','blip')){ const rid=bl.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','embed')||bl.getAttribute('r:embed'); const rel=drels.find(x=>x.id===rid); const inl = !!(bl.closest && bl.closest('inline')); if(rel){ const mp=resolvePath('word/document.xml',rel.target); (r.mediaWhere[mp]=r.mediaWhere[mp]||[]).push({where:cur.label, k: inl ? picK : -1, near: t.trim().slice(0,80)}); } if(inl) picK++; }
+    if(!t.trim()) continue;
     if(isHead(p) && t.trim().length<160){ if(cur.lines.length) parts.push(cur); let lab=t.trim().replace(/\s+/g,' ').slice(0,70); if(seenL[lab]){ seenL[lab]++; lab+=` (${seenL[lab]})`; } else seenL[lab]=1; cur={label:lab, lines:[], head:true}; }
     else cur.lines.push(t); }
   if(cur.lines.length) parts.push(cur);
@@ -337,6 +341,17 @@ async function docxContent(r, zip, read){
   else parts.forEach(pt=>r.units.push({label:pt.label, text:pt.lines.join('\n'), section:true}));
   if(parts.length>1) addMeta(r,'Saturs','Nodaļas (pēc virsrakstiem)', parts.length);
   for(const [p,l] of [['word/footnotes.xml','Zemsvītras piezīmes'],['word/endnotes.xml','Beigu piezīmes'],['word/comments.xml','Komentāri']]){ const x=await read(p); if(x){ const t=paraText(xml(x)); if(t.trim()) r.units.push({label:l, text:t}); } }
+  // galvenes / kājenes: attēli un ūdenszīmes
+  for(const hp of Object.keys(zip.files).filter(p=>/^word\/(header|footer)\d*\.xml$/.test(p))){
+    const hx = await read(hp); if(!hx) continue; const hd = xml(hx), isH = /header/.test(hp), lab = isH ? 'Galvene' : 'Kājene';
+    const wm = [...hd.getElementsByTagNameNS('*','shape')].filter(s=>/WaterMark/i.test(s.getAttribute('id')||'')||/WaterMark/i.test(s.getAttribute('o:spid')||''));
+    const wmText = wm.map(s=>{ const tp=s.getElementsByTagNameNS('*','textpath')[0]; return tp ? tp.getAttribute('string') : ''; }).filter(Boolean);
+    const hrels = await relsOf(zip, hp);
+    [...hd.getElementsByTagNameNS('*','blip'), ...hd.getElementsByTagNameNS('*','imagedata')].forEach(bl=>{ const rid=bl.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','embed')||bl.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||bl.getAttribute('r:embed')||bl.getAttribute('r:id'); const rel=hrels.find(x=>x.id===rid); if(rel){ const mp=resolvePath(hp,rel.target); const isWm = wm.some(s=>s.contains(bl)) || /behindDoc="1"/.test(hx); (r.mediaWhere[mp]=r.mediaWhere[mp]||[]).push({where: lab + (isWm?' (ūdenszīme)':''), header: isH ? 'h' : 'f', wm: isWm}); } });
+    if(wmText.length){ addMeta(r,'Saturs','Ūdenszīme (teksts)', wmText.join(' · '), 'flag'); r.units.push({label: lab + ' (ūdenszīme)', text: wmText.join('\n'), wm:true}); }
+    else if(wm.length) addMeta(r,'Saturs','Ūdenszīme (attēls)', lab, 'flag');
+    const ht = paraText(hd).trim(); if(ht && !wmText.length && !r.units.some(u=>u.label===lab)) r.units.push({label: lab, text: ht});
+  }
   // labojumu autori
   const authors = new Set(); [...doc.getElementsByTagNameNS(NS_W,'ins'),...doc.getElementsByTagNameNS(NS_W,'del')].forEach(e=>{ const a=e.getAttributeNS(NS_W,'author')||e.getAttribute('w:author'); if(a) authors.add(a); });
   const cx = await read('word/comments.xml'); if(cx){ [...xml(cx).getElementsByTagNameNS(NS_W,'comment')].forEach(e=>{ const a=e.getAttributeNS(NS_W,'author')||e.getAttribute('w:author'); if(a) authors.add(a+' (komentārs)'); }); }
@@ -946,7 +961,7 @@ function renderCard(r){
   const isPdf = /PDF/.test(r.kind||'');
   const unitHtml = units.map(u=>`<div class="unit" data-label="${esc(u.label)}"><h4>${esc(u.label)}${isPdf && FILES.has(r.id) && /^Lappuse \d+$/.test(u.label)?` <button class="pg-render" data-p="${u.label.split(' ')[1]}">${I('eye')} Rādīt lappusi</button>`:''}</h4><pre>${esc(u.text||'')}</pre>${u.alts&&u.alts.length?`<div class="hint">Attēlu apraksti: ${esc(u.alts.join(' | '))}</div>`:''}${u.notes?`<div class="notes"><b>Runātāja piezīmes:</b> ${esc(u.notes)}</div>`:''}</div>`).join('');
   const linkHtml = r.links.length ? '<div class="tablewrap"><table><tr><th>Kur</th><th>Saite</th></tr>'+r.links.map(l=>`<tr><td>${esc(l.where)}</td><td class="mono"><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.url)}</a></td></tr>`).join('')+'</table></div>' : '';
-  const mediaHtml = r.media.length ? '<div class="media">'+r.media.map(m=>`<figure>${m.url?`<img src="${m.url}" alt="" loading="lazy">`:''}<figcaption>${esc(m.name)} · ${fmtSize(m.size)}${m.info&&m.info.ai.length?' · <b class="flag">AI pazīmes</b>':''}${m.info&&Object.keys(m.info.fields).length?`<br><span title="${esc(Object.entries(m.info.fields).map(([k,v])=>k+': '+v).join('\n'))}">metadati: ${Object.keys(m.info.fields).length} lauki (uzvirzi)</span>`:''}</figcaption></figure>`).join('')+'</div>' : '';
+  const mediaHtml = r.media.length ? '<div class="media">'+r.media.map((m,mi)=>{ const w=(r.mediaWhere||{})[m.path]||[]; m.where=w; return `<figure class="mfig" data-mi="${mi}" title="Atvērt">${w.length?`<span class="mwhere">${esc([...new Set(w.map(x=>x.where))].slice(0,3).join(', '))}</span>`:''}${m.url?`<img src="${m.url}" alt="" loading="lazy">`:''}<figcaption>${esc(m.name)} · ${fmtSize(m.size)}${m.info&&m.info.ai.length?' · <b class="flag">AI pazīmes</b>':''}${m.info&&Object.keys(m.info.fields).length?`<br><span title="${esc(Object.entries(m.info.fields).map(([k,v])=>k+': '+v).join('\n'))}">metadati: ${Object.keys(m.info.fields).length} lauki (uzvirzi)</span>`:''}</figcaption></figure>`; }).join('')+'</div>' : '';
   const tech = `<div class="kv"><div>Faila izmērs</div><div>${fmtSize(r.size)} (${r.size} B)</div><div>Noteiktais formāts</div><div>${esc(r.sniff?r.sniff.label:'')}</div><div>Pirmie baiti</div><div class="mono">${esc(r.sniff?r.sniff.hex:'')}</div><div>Faila datums (diskā)</div><div>${esc(r.lastModifiedFS||'')}</div><div>MD5</div><div class="mono">${r.hashes.md5||''}</div><div>SHA-1</div><div class="mono">${r.hashes.sha1||''}</div><div>SHA-256</div><div class="mono">${r.hashes.sha256||''}</div></div>`;
   const extraLinks = (r.open?`<a href="${esc(r.open)}" target="_blank" rel="noopener noreferrer">Atvērt saiti ${I('external','xs')}</a> `:'') + (r.download?`<a href="${esc(r.download)}" target="_blank" rel="noopener noreferrer">Lejupielādēt oriģinālu ${I('external','xs')}</a> · <a href="${esc(r.pdf)}" target="_blank" rel="noopener noreferrer">Lejupielādēt PDF ${I('external','xs')}</a>`:'');
   const suspicious = r.level!=='ZEMA' || (r.style && r.style.index>=40);
@@ -1097,12 +1112,14 @@ function highlightIn(el, quote){
   }
   return null;
 }
-async function openLocation(r, where, quote){
+async function openLocation(r, where, quote, noOffice){
   const card = document.getElementById('card'+r.idx); if(!card) return;
   if(openIdx!==r.idx) openCard(r.idx,{keep:true});
   const box = card.querySelector('details.contentbox'); if(!box) return; box.open = true; r.contentOpen = true;
   clearHits(card);
-  const unit = [...box.querySelectorAll('.unit')].find(u=>u.dataset.label===where); if(!unit) return;
+  if(window.ckOfficeGoto && !noOffice) window.ckOfficeGoto(r, where, quote);
+  const base = String(where||'').replace(/\s*\((piezīmes|SLĒPTS)\)$/,'');
+  const unit = [...box.querySelectorAll('.unit')].find(u=>u.dataset.label===where) || [...box.querySelectorAll('.unit')].find(u=>u.dataset.label===base || u.dataset.label.replace(/\s*\(SLĒPTS\)$/,'')===base); if(!unit) return;
   unit.classList.add('flash');
   let mk = highlightIn(unit.querySelector('pre'), quote) || highlightIn(unit.querySelector('.notes'), quote);
   (mk||unit).scrollIntoView({behavior:'smooth', block:'center'});
@@ -1127,6 +1144,8 @@ document.addEventListener('click', e => {
   const card = e.target.closest('.card'); if(!card) return; const r = results[+card.dataset.i];
   const g = e.target.closest('.goto'); if(g){ e.preventDefault(); const l=g.closest('.evl'); const mk=l&&l.querySelector('mark'); openLocation(r, l.dataset.where, mk?mk.textContent:''); return; }
   const qg = e.target.closest('.q-goto'); if(qg){ const li=qg.closest('.qitem'); const it=qGroupsFor(r)[+li.dataset.g].items[+li.dataset.k]; const quote = it.qt || (it.q.match(/„([^”]+)”/)||[])[1] || ''; openLocation(r, qg.dataset.where, quote); return; }
+  const mf = e.target.closest('.mfig'); if(mf){ openMedia(r, +mf.dataset.mi); return; }
+  const mg = e.target.closest('.mgoto'); if(mg){ const m=r.media[+mg.dataset.mi], w=(m.where||[])[+mg.dataset.w]; closeMedia(); if(w){ if(window.ckOfficeGoto) window.ckOfficeGoto(r, w.where, '', w, m); openLocation(r, w.where, w.near||'', true); } return; }
   const pr = e.target.closest('.pg-render'); if(pr){ const unit=pr.closest('.unit'); if(!unit.querySelector('canvas')) renderPdfPage(r, unit, +pr.dataset.p, ''); pr.remove(); return; }
 });
 
@@ -1197,7 +1216,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.9.4 · 2026-12-13';
+const VERSION = '2.10.0 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1394,3 +1413,16 @@ window.__fp = { analyzeFile, analyzeLink, results };
     if(want!=='1' && want!==cur){ shown=want; setTimeout(()=>{ const s=document.getElementById('status'); if(s) s.textContent='Pārlūks vēl rāda veco versiju v'+cur+'. Nospied Ctrl+F5 (vai aizver un atver lapu vēlreiz pēc pāris minūtēm).'; }, 1500); }
     else setTimeout(()=>{ const s=document.getElementById('status'); if(s) s.textContent='CHEAKER atjaunināts uz v'+cur+' ✓'; }, 1500); } }catch(e){}
 })();
+
+/* Attēla skatītājs: liels attēls + kur tas lietots darbā */
+function openMedia(r, mi){
+  const m = r.media[mi]; if(!m) return; closeMedia();
+  const w = m.where || [];
+  const o = document.createElement('div'); o.id='mview'; o.innerHTML = `<div class="mv-box"><div class="mv-hd"><b>${esc(m.name)}</b><button type="button" class="mv-x" aria-label="Aizvērt">✕</button></div>${m.url?`<img src="${m.url}" alt="">`:'<p class="hint">Priekšskatījums nav pieejams.</p>'}
+    <div class="mv-where">${w.length ? w.map((x,k)=>`<button type="button" class="mgoto" data-mi="${mi}" data-w="${k}">${x.wm?'💧 ':''}Rādīt darbā: ${esc(x.where)}${x.k>=0?` (${x.k+1}. attēls)`:''}</button>`).join('') : '<span class="hint">Vieta darbā nav nosakāma (attēls var būt sagatavē vai neizmantots).</span>'}</div>
+    ${m.info&&Object.keys(m.info.fields||{}).length?`<details><summary>Attēla metadati</summary><div class="kv">${Object.entries(m.info.fields).map(([k,v])=>`<div>${esc(k)}</div><div>${esc(v)}</div>`).join('')}</div></details>`:''}</div>`;
+  o.addEventListener('click', e=>{ if(e.target===o || e.target.closest('.mv-x')) closeMedia(); });
+  const card = document.getElementById('card'+r.idx); (card||document.body).appendChild(o);
+}
+function closeMedia(){ document.getElementById('mview')?.remove(); }
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeMedia(); });

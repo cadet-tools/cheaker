@@ -50,3 +50,34 @@
   }
   btn.addEventListener('click', run);
 })();
+
+/* Navigācija Word / PowerPoint: klikšķis uz vietas, attēla, ūdenszīmes vai piezīmēm atver to pašā dokumentā */
+(function () {
+  if (!/[?&]office=1\b/i.test(location.search)) return;
+  const toast = m => { const b = document.querySelector('.office-bar .ob-t'); if (b) { const old = b.textContent; b.textContent = m; setTimeout(() => { if (b.textContent === m) b.textContent = old; }, 5000); } };
+  const qs = q => { q = String(q || '').replace(/[…„”“"]/g, ' ').replace(/[\^*?<>]/g, ' ').replace(/\s+/g, ' ').trim(); const w = q.split(' '); return [...new Set([q.slice(0, 200), w.slice(0, 10).join(' '), w.slice(0, 5).join(' ')])].filter(x => x.length > 3); };
+  window.ckOfficeGoto = async function (r, where, quote, w, m) {
+    if (!window.Office || !Office.context || !Office.context.document) return;
+    const isPpt = Office.context.host === Office.HostType.PowerPoint || /PowerPoint/.test(r && r.kind || '');
+    where = String(where || '');
+    try {
+      if (isPpt) {
+        const n = (w && w.slide) || +((where.match(/Slaids\s+(\d+)/) || [])[1] || 0);
+        if (!n) return;
+        await new Promise(res => Office.context.document.goToByIdAsync(n, Office.GoToType.Index, () => res()));
+        toast(/piezīmes/.test(where) ? `Slaids ${n} — runātāja piezīmes ir zem slaida (View → Notes)` : `Atvērts slaids ${n}`);
+        return;
+      }
+      await Word.run(async ctx => {
+        const body = ctx.document.body;
+        if (w && (w.header || /^(Galvene|Kājene)/.test(where))) { const s = ctx.document.sections.getFirst(); const h = /^Kājene/.test(where) || w && w.header === 'f' ? s.getFooter('Primary') : s.getHeader('Primary'); h.select(); await ctx.sync(); toast(where + ' — ' + (/ūdenszīme/.test(where) ? 'ūdenszīme ir galvenē; Design → Watermark' : 'atvērta')); return; }
+        if (w && w.k >= 0) { const pics = body.inlinePictures; pics.load('items'); await ctx.sync(); if (pics.items[w.k]) { pics.items[w.k].select(); await ctx.sync(); toast(`Atlasīts ${w.k + 1}. attēls`); return; } }
+        for (const q of [...qs(quote), ...qs(where.replace(/\s*\((piezīmes|SLĒPTS|\d+)\)$/, ''))]) {
+          const res = body.search(q, { matchCase: false, ignorePunct: true, ignoreSpace: true }); res.load('items'); await ctx.sync();
+          if (res.items.length) { res.items[0].select(); await ctx.sync(); toast('Atlasīts dokumentā'); return; }
+        }
+        toast('Šo vietu dokumentā neatradu');
+      });
+    } catch (e) { toast('Office: ' + e.message); }
+  };
+})();
