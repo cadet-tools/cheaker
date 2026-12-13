@@ -311,6 +311,7 @@ async function pptxContent(r, zip, read){
   const pres = xml(await read('ppt/presentation.xml'));
   const prels = await relsOf(zip,'ppt/presentation.xml');
   r.slideIds = [...pres.getElementsByTagNameNS('*','sldId')].map(s=>+s.getAttribute('id')||0);
+  { const sz = pres.getElementsByTagNameNS('*','sldSz')[0]; r.slideSize = sz ? { w: Math.round(+sz.getAttribute('cx')/3600)/100, h: Math.round(+sz.getAttribute('cy')/3600)/100 } : { w: 33.87, h: 19.05 }; }
   let order = [...pres.getElementsByTagNameNS('*','sldId')].map(s=>{ const rid=s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||s.getAttribute('r:id'); const rel=prels.find(x=>x.id===rid); return rel?resolvePath('ppt/presentation.xml',rel.target):null; }).filter(Boolean);
   if(!order.length) order = Object.keys(zip.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));
   let i=0;
@@ -326,7 +327,24 @@ async function pptxContent(r, zip, read){
     // slaida elementi: attēli (alt teksts, nosaukums, novietojums), teksta lauki, ikonas, diagrammas, SmartArt, video
     { const R_NS='http://schemas.openxmlformats.org/officeDocument/2006/relationships', cm = v => Math.round((+v||0)/3600)/100;
       const lay = rels.find(x=>x.type==='slideLayout'); let layName='';
-      if(lay){ const lx = await read(resolvePath(sp,lay.target)); const mm = lx && lx.match(/<p:cSld[^>]*name="([^"]*)"/); layName = mm ? mm[1] : ''; }
+      const layPh = {};
+      if(lay){ const lx = await read(resolvePath(sp,lay.target)); const mm = lx && lx.match(/<p:cSld[^>]*name="([^"]*)"/); layName = mm ? mm[1] : '';
+        const phScan = (doc, only) => [...doc.getElementsByTagNameNS('*','sp'), ...doc.getElementsByTagNameNS('*','pic')].forEach(s=>{ const ph=s.getElementsByTagNameNS('*','ph')[0], xf=s.getElementsByTagNameNS('*','xfrm')[0]; if(!ph||!xf) return; const o=xf.getElementsByTagNameNS('*','off')[0], e=xf.getElementsByTagNameNS('*','ext')[0]; if(!o||!e) return; const box={x:cm(o.getAttribute('x')),y:cm(o.getAttribute('y')),w:cm(e.getAttribute('cx')),h:cm(e.getAttribute('cy'))}; const tk='t:'+(ph.getAttribute('type')||'body'); if(!layPh[tk]) layPh[tk]=box; if(ph.getAttribute('idx') && !only && !layPh['i:'+ph.getAttribute('idx')]) layPh['i:'+ph.getAttribute('idx')]=box; });
+        // vispirms izkārtojums, tad galvenais slaids (master), no kura izkārtojums manto novietojumu
+        if(lx){ const ld = xml(lx); phScan(ld, false); const lrels = await relsOf(zip, resolvePath(sp,lay.target)); const mr = lrels.find(x=>x.type==='slideMaster'); if(mr){ const mx = await read(resolvePath(resolvePath(sp,lay.target), mr.target)); if(mx) phScan(xml(mx), true); } }
+        if(false && lx){ const ld = xml(lx); [...ld.getElementsByTagNameNS('*','sp'), ...ld.getElementsByTagNameNS('*','pic')].forEach(s=>{ const ph=s.getElementsByTagNameNS('*','ph')[0], xf=s.getElementsByTagNameNS('*','xfrm')[0]; if(!ph||!xf) return; const o=xf.getElementsByTagNameNS('*','off')[0], e=xf.getElementsByTagNameNS('*','ext')[0]; if(!o||!e) return; const box={x:cm(o.getAttribute('x')),y:cm(o.getAttribute('y')),w:cm(e.getAttribute('cx')),h:cm(e.getAttribute('cy'))}; layPh['t:'+(ph.getAttribute('type')||'body')]=layPh['t:'+(ph.getAttribute('type')||'body')]||box; if(ph.getAttribute('idx')) layPh['i:'+ph.getAttribute('idx')]=box; }); } }
+      const boxOf = el => { const xf=[...el.children].find(c=>c.localName==='spPr'||c.localName==='grpSpPr'); const x2 = xf && xf.getElementsByTagNameNS('*','xfrm')[0]; const o=x2&&x2.getElementsByTagNameNS('*','off')[0], e=x2&&x2.getElementsByTagNameNS('*','ext')[0];
+        if(o&&e) return {x:cm(o.getAttribute('x')),y:cm(o.getAttribute('y')),w:cm(e.getAttribute('cx')),h:cm(e.getAttribute('cy'))};
+        const ph = el.getElementsByTagNameNS('*','ph')[0]; if(!ph) return null; const ty=ph.getAttribute('type')||'body', ix=ph.getAttribute('idx');
+        return (ix && layPh['i:'+ix]) || layPh['t:'+ty] || (ty==='ctrTitle' && layPh['t:title']) || (ty==='subTitle' && layPh['t:body']) || null; };
+      r.slideShapes = r.slideShapes || {};
+      r.slideShapes[i] = [...sd.getElementsByTagNameNS('*','sp'), ...sd.getElementsByTagNameNS('*','pic'), ...sd.getElementsByTagNameNS('*','graphicFrame')].map(el=>{
+        const nv = el.getElementsByTagNameNS('*','cNvPr')[0]; const b = boxOf(el); if(!b) return null;
+        const kind = el.localName==='pic' ? 'pic' : el.localName==='graphicFrame' ? 'frame' : 'text';
+        let path=''; if(kind==='pic'){ const bl=el.getElementsByTagNameNS('*','blip')[0]; const rid=bl&&(bl.getAttributeNS(R_NS,'embed')||bl.getAttribute('r:embed')); const rel=rels.find(x=>x.id===rid); path = rel ? resolvePath(sp,rel.target) : ''; }
+        const text = kind==='text' ? [...el.getElementsByTagNameNS('*','p')].map(p=>[...p.getElementsByTagNameNS('*','t')].map(x=>x.textContent).join('')).filter(Boolean).join('\n') : '';
+        return { kind, name: nv&&nv.getAttribute('name')||'', id: nv&&nv.getAttribute('id')||'', path, text, ...b };
+      }).filter(Boolean);
       const pics = [...sd.getElementsByTagNameNS('*','pic')].map(pc=>{ const nv=pc.getElementsByTagNameNS('*','cNvPr')[0], bl=pc.getElementsByTagNameNS('*','blip')[0], xf=pc.getElementsByTagNameNS('*','xfrm')[0], off=xf&&xf.getElementsByTagNameNS('*','off')[0], ext=xf&&xf.getElementsByTagNameNS('*','ext')[0];
         const rid = bl && (bl.getAttributeNS(R_NS,'embed')||bl.getAttribute('r:embed')); const rel = rels.find(x=>x.id===rid);
         const svg = [...pc.getElementsByTagNameNS('*','svgBlip')].length>0, crop = pc.getElementsByTagNameNS('*','srcRect')[0];
@@ -1194,6 +1212,7 @@ async function openLocation(r, where, quote, noOffice){
   const box = card.querySelector('details.contentbox'); if(!box) return; box.open = true; r.contentOpen = true;
   clearHits(card);
   if(window.ckOfficeGoto && !noOffice) window.ckOfficeGoto(r, where, quote);
+  { const sn = +((String(where||'').match(/Slaids\s+(\d+)/)||[])[1]||0); if(sn && !OFFICE_MODE) setTimeout(()=>showSlideMap(r, sn, { quote, where }), 350); }
   const base = String(where||'').replace(/\s*\((piezīmes|SLĒPTS)\)$/,'');
   const unit = [...box.querySelectorAll('.unit')].find(u=>u.dataset.label===where) || [...box.querySelectorAll('.unit')].find(u=>u.dataset.label===base || u.dataset.label.replace(/\s*\(SLĒPTS\)$/,'')===base); if(!unit) return;
   unit.classList.add('flash');
@@ -1292,7 +1311,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.12.3 · 2026-12-13';
+const VERSION = '2.13.1 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
@@ -1553,3 +1572,36 @@ function picDetailsHtml(r, m){
   if(r.design && r.design.verdict) rows.push(['Dizains pret PowerPoint', r.design.verdict.t]);
   return `<div class="kv mv-kv">${rows.map(([k,v])=>`<div>${esc(k)}</div><div>${esc(v)}</div>`).join('')}</div>`;
 }
+
+/* Slaida karte: parāda slaidu ar visiem elementiem un SPILGTI iezīmē atrasto (attēlu vai tekstu) */
+function slideTarget(r, slide, opts){
+  const S = (r.slideShapes||{})[slide] || []; if(!S.length) return { S, t:null };
+  if(opts.path){ const t = S.find(s=>s.kind==='pic' && s.path===opts.path); if(t) return { S, t }; }
+  const n = s => String(s||'').toLowerCase().replace(/[„”“"«»….,;:!?()\[\]]/g,' ').replace(/\s+/g,' ').trim();
+  const q = n(opts.quote); if(!q) return { S, t:null };
+  const words = q.split(' ').filter(w=>w.length>2);
+  for(const k of [8,5,3,2]){ const part = words.slice(0,k).join(' '); if(!part) continue; const t = S.find(s=>s.kind==='text' && n(s.text).includes(part)); if(t) return { S, t, part }; }
+  let best=null, bs=0; S.filter(s=>s.kind==='text').forEach(s=>{ const tx=n(s.text); const sc=words.filter(w=>tx.includes(w)).length; if(sc>bs){ bs=sc; best=s; } });
+  return { S, t: bs>=2 ? best : null };
+}
+function slideMapHtml(r, slide, opts){
+  const { S, t } = slideTarget(r, slide, opts), Z = r.slideSize || { w:33.87, h:19.05 };
+  const pct = (v, of) => (v/of*100).toFixed(2)+'%';
+  const thumb = p => { const m = r.media.find(x=>x.path===p); return m && m.url ? m.url : ''; };
+  const box = (s, hit) => `<div class="sm-el ${s.kind}${hit?' hit':''}" style="left:${pct(s.x,Z.w)};top:${pct(s.y,Z.h)};width:${pct(s.w,Z.w)};height:${pct(s.h,Z.h)}" title="${esc(s.name)}">${s.kind==='pic'&&thumb(s.path)?`<img src="${thumb(s.path)}" alt="">`:''}${s.kind==='text'?`<span>${esc(s.text.slice(0,140))}</span>`:''}${hit?'<b class="sm-tag">ŠIS</b>':''}</div>`;
+  const notes = /piezīmes/.test(opts.where||'') ? ((r.units.find(u=>u.label.replace(/\s*\(SLĒPTS\)$/,'')==='Slaids '+slide)||{}).notes||'') : '';
+  return `<div class="sm-head"><b>Slaids ${slide}</b>${t?` · <span class="sm-name">${esc(t.name||'elements')}</span>`:notes?' · runātāja piezīmes':' · vieta slaidā nav nosakāma'}<button type="button" class="sm-x" aria-label="Aizvērt">✕</button></div>
+    <div class="sm-slide" style="aspect-ratio:${Z.w}/${Z.h}">${S.map(s=>box(s, s===t)).join('')}</div>
+    ${t&&t.kind==='text'?`<div class="sm-text">${(()=>{ const tx=esc(t.text); const q=String(opts.quote||'').replace(/^…|…$/g,'').trim(); return q && tx.toLowerCase().includes(esc(q).toLowerCase().slice(0,40)) ? tx.replace(new RegExp(esc(q).slice(0,40).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'), m=>`<mark>${m}</mark>`) : tx; })()}</div>`:''}
+    ${notes?`<div class="sm-text sm-notes"><b>Piezīmes:</b> ${(()=>{ const tx=esc(notes); const q=String(opts.quote||'').replace(/^…|…$/g,'').trim().slice(0,40); return q? tx.replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'), m=>`<mark>${m}</mark>`) : tx; })()}</div>`:''}`;
+}
+function showSlideMap(r, slide, opts){
+  if(!r || !(r.slideShapes||{})[slide]) return null;
+  let el = document.getElementById('slidemap'); if(!el){ el = document.createElement('div'); el.id='slidemap'; el.addEventListener('click', e=>{ if(e.target.closest('.sm-x')) el.remove(); }); }
+  el.innerHTML = slideMapHtml(r, slide, opts||{});
+  if(OFFICE_MODE){ (document.querySelector('.office-nav')||document.querySelector('.office-bar')).after(el); }
+  else { const card=document.getElementById('card'+r.idx), box=card&&card.querySelector('details.contentbox'), unit=box&&[...box.querySelectorAll('.unit')].find(u=>u.dataset.label.replace(/\s*\(SLĒPTS\)$/,'')==='Slaids '+slide); (unit||card||document.body).prepend(el); }
+  el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse');
+  return slideTarget(r, slide, opts||{}).t;
+}
+window.ckShowSlideMap = showSlideMap;

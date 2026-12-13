@@ -108,7 +108,19 @@
         if (sid) err = await go(sid, Office.GoToType.Slide);
         if (err) err = await go(n, Office.GoToType.Index);
         if (err && Office.Index) { err = await go(Office.Index.First, Office.GoToType.Index); for (let k = 1; !err && k < n; k++) err = await go(Office.Index.Next, Office.GoToType.Index); }
-        if (err) return toast(`Neizdevās atvērt slaidu ${n}: ${err}`);
+        const tgt = window.ckShowSlideMap ? window.ckShowSlideMap(r, n, { quote, where, path: m && m.path }) : null;
+        // Microsoft 365 / tīmeklī: atlasa pašu elementu un tekstu PowerPoint
+        if (Office.context.requirements.isSetSupported('PowerPointApi', '1.5') && window.PowerPoint) {
+          try { await PowerPoint.run(async ctx => {
+            const sl = ctx.presentation.slides; sl.load('items/id'); await ctx.sync(); const s = sl.items[n - 1]; if (!s) return;
+            ctx.presentation.setSelectedSlides([s.id]); await ctx.sync(); if (!tgt) return;
+            const sh = s.shapes; sh.load('items/id,items/name'); await ctx.sync();
+            const hit = sh.items.find(x => x.name === tgt.name); if (!hit) return;
+            s.setSelectedShapes([hit.id]); await ctx.sync();
+            if (tgt.kind === 'text' && quote) { const tr = hit.textFrame.textRange; tr.load('text'); await ctx.sync(); const q = String(quote).replace(/^…|…$/g, '').trim().slice(0, 60); const k = tr.text.toLowerCase().indexOf(q.toLowerCase().slice(0, 30)); if (k >= 0) { tr.getSubstring(k, Math.min(q.length, tr.text.length - k)).setSelected(); await ctx.sync(); } }
+          }); err = ''; } catch (e) { console.warn(e); }
+        }
+        if (err && !tgt) return toast(`Neizdevās atvērt slaidu ${n}: ${err}`);
         if (/piezīmes/.test(where)) { toast(`Slaids ${n} — piezīmju teksts iezīmēts panelī (piezīmju logu programmā atver: View → Notes)`); }
         else toast(`Atvērts slaids ${n}`);
         return;
