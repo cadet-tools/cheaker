@@ -18,7 +18,7 @@
 
     // 1. Mērķis ↔ rezultāti
     let goal = (intro ? sents(intro.text) : sents(all).slice(0, 80)).find(s => /\bmērķ(is|i)\b|\baim\b/i.test(s));
-    if (goal) { const i = goal.search(/(darba |pētījuma )?mērķ/i); if (i > 0) goal = goal.slice(i); goal = goal.charAt(0).toUpperCase() + goal.slice(1); }
+    if (goal) { const i = goal.search(/(darba |pētījuma )?mērķ/i); if (i > 0) goal = goal.slice(i); const g2 = goal.replace(/^(darba |pētījuma )?mērķis( ir)?\s*[:–—-]?\s*/i, ''); goal = (g2.length > 20 ? g2 : goal); goal = goal.charAt(0).toUpperCase() + goal.slice(1); }
     if (goal) add(`Darba mērķis ir: “${clip(goal, 160)}”. Vai tas ir sasniegts — kurš tavs rezultāts to pierāda?`, intro ? intro.label : '', goal, 'Vai autors redz saikni starp mērķi, rezultātiem un secinājumiem.');
     else add(pres ? 'Kāds ir tavas prezentācijas galvenais vēstījums vienā teikumā?' : 'Formulē savu darba mērķi vienā teikumā. Kurš rezultāts rāda, ka tas ir sasniegts?', '', '', 'Vai autors pārzina sava darba jēgu bez lapām priekšā.');
 
