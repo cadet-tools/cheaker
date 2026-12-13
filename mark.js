@@ -22,6 +22,8 @@
       else file = Object.entries(r.layoutShapes || {}).find(([p, L]) => L.shapes.includes(o.s))?.[0] || '';
       add(file, o.s.name, (o.s.text ? `“${o.s.text.slice(0, 40)}” — ` : '') + o.why + (o.s.link ? ' → ' + o.s.link : ''), o.why !== 'paslēpts' ? 'in' : 'show');
     });
+    // 4) nosegti elementi: apakšējo iezīmē, virsējo padara caurspīdīgu
+    (r.covered || []).forEach(c => { add(c.underFile, c.under.name, `nosegts ar “${c.cover.name}” (slaids ${c.slide})`); add((r.slidePaths || [])[c.slide - 1], c.cover.name, `šī forma sedz “${c.under.name}”`, 'unfill'); });
     return T;
   }
   function markXml(xmlText, list, Z) {
@@ -37,12 +39,17 @@
       [...spPr.children].filter(c => c.localName === 'ln').forEach(c => c.remove());
       const ln = d.createElementNS(A_NS, 'a:ln'); ln.setAttribute('w', '76200'); const sf = d.createElementNS(A_NS, 'a:solidFill'); const c = d.createElementNS(A_NS, 'a:srgbClr'); c.setAttribute('val', 'FF0000'); sf.appendChild(c); ln.appendChild(sf);
       const after = [...spPr.children].find(c => ['effectLst', 'effectDag', 'scene3d', 'sp3d', 'extLst'].includes(c.localName)); spPr.insertBefore(ln, after || null);
+      if (t.move === 'unfill') { // virsējā forma: 15% necaurspīdīga + raustīts rāmis, lai zem tās redz
+        [...spPr.children].filter(c => ['solidFill', 'gradFill', 'blipFill', 'pattFill'].includes(c.localName)).forEach(c => { const f = d.createElementNS(A_NS, 'a:solidFill'), cl = d.createElementNS(A_NS, 'a:srgbClr'), al = d.createElementNS(A_NS, 'a:alpha'); cl.setAttribute('val', 'FFFFFF'); al.setAttribute('val', '15000'); cl.appendChild(al); f.appendChild(cl); spPr.replaceChild(f, c); });
+        const pd = d.createElementNS(A_NS, 'a:prstDash'); pd.setAttribute('val', 'dash'); ln.appendChild(pd);
+        if (el.localName === 'pic') { const bf = [...el.children].find(c => c.localName === 'blipFill'); const bl = bf && bf.getElementsByTagNameNS(A_NS, 'blip')[0]; if (bl) { const a = d.createElementNS(A_NS, 'a:alphaModFix'); a.setAttribute('amt', '20000'); bl.appendChild(a); } }
+      }
       // novietojums: ārpus slaida — ievieto slaida labajā apakšējā stūrī
       const xf = spPr.getElementsByTagNameNS(A_NS, 'xfrm')[0]; let x = 1, y = 1, w = 6, h = 2;
       if (xf) { const o = xf.getElementsByTagNameNS(A_NS, 'off')[0], e = xf.getElementsByTagNameNS(A_NS, 'ext')[0]; if (o && e) { x = +o.getAttribute('x') / 360000; y = +o.getAttribute('y') / 360000; w = +e.getAttribute('cx') / 360000; h = +e.getAttribute('cy') / 360000;
         if (t.move === 'in' && Z) { const nw = Math.min(w, Z.w * 0.4), nh = h * (nw / (w || 1)); x = Z.w - nw - 0.6; y = Z.h - nh - 0.6; w = nw; h = nh; o.setAttribute('x', EMU(x)); o.setAttribute('y', EMU(y)); e.setAttribute('cx', EMU(w)); e.setAttribute('cy', EMU(h)); } } }
       // uzraksts ar iemeslu
-      const ly = y > 1.6 ? y - 1.3 : Math.min(y + h + 0.1, (Z ? Z.h : 19) - 1.2), lx = Math.max(0, Math.min(x, (Z ? Z.w : 33) - 12));
+      const ly = t.move === 'unfill' ? Math.min(y + h + 0.15, (Z ? Z.h : 19) - 1.2) : y > 1.6 ? y - 1.3 : Math.min(y + h + 0.1, (Z ? Z.h : 19) - 1.2), lx = Math.max(0, Math.min(x, (Z ? Z.w : 33) - 12));
       const label = `CHEAKER: ${t.reason}`.slice(0, 180).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
       const frag = new DOMParser().parseFromString(`<p:sp xmlns:p="${P_NS}" xmlns:a="${A_NS}"><p:nvSpPr><p:cNvPr id="${++maxId}" name="CHEAKER iezīme ${maxId}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${EMU(lx)}" y="${EMU(ly)}"/><a:ext cx="${EMU(12)}" cy="${EMU(1.1)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="72000" tIns="36000" rIns="72000" bIns="36000"><a:spAutoFit/></a:bodyPr><a:lstStyle/><a:p><a:r><a:rPr lang="lv-LV" sz="1200" b="1"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>${label}</a:t></a:r></a:p></p:txBody></p:sp>`, 'application/xml').documentElement;
       tree.appendChild(d.importNode(frag, true));

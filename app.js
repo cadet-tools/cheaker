@@ -340,12 +340,15 @@ async function pptxContent(r, zip, read){
         const ph = el.getElementsByTagNameNS('*','ph')[0]; if(!ph) return null; const ty=ph.getAttribute('type')||'body', ix=ph.getAttribute('idx');
         return (ix && layPh['i:'+ix]) || layPh['t:'+ty] || (ty==='ctrTitle' && layPh['t:title']) || (ty==='subTitle' && layPh['t:body']) || null; };
       r.slideShapes = r.slideShapes || {};
+      const zOrder = [...sd.getElementsByTagName('*')];
       r.slideShapes[i] = [...sd.getElementsByTagNameNS('*','sp'), ...sd.getElementsByTagNameNS('*','pic'), ...sd.getElementsByTagNameNS('*','graphicFrame')].map(el=>{
         const nv = el.getElementsByTagNameNS('*','cNvPr')[0]; const b = boxOf(el); if(!b) return null;
         const kind = el.localName==='pic' ? 'pic' : el.localName==='graphicFrame' ? 'frame' : 'text';
         let path=''; if(kind==='pic'){ const bl=el.getElementsByTagNameNS('*','blip')[0]; const rid=bl&&(bl.getAttributeNS(R_NS,'embed')||bl.getAttribute('r:embed')); const rel=rels.find(x=>x.id===rid); path = rel ? resolvePath(sp,rel.target) : ''; }
         const text = kind==='text' ? [...el.getElementsByTagNameNS('*','p')].map(p=>[...p.getElementsByTagNameNS('*','t')].map(x=>x.textContent).join('')).filter(Boolean).join('\n') : '';
-        return { kind, name: nv&&nv.getAttribute('name')||'', id: nv&&nv.getAttribute('id')||'', hidden: nv&&nv.getAttribute('hidden')==='1', path, text, ...b };
+        const spPr=[...el.children].find(c=>c.localName==='spPr'); const fk = spPr ? [...spPr.children].map(c=>c.localName) : [];
+        const fill = kind==='pic' ? 'pic' : fk.includes('noFill') ? 'none' : fk.includes('solidFill') ? (/<a:alpha val="([0-5]\d{0,4})"/.test(new XMLSerializer().serializeToString(spPr)) && +RegExp.$1<60000 ? 'semi' : 'solid') : fk.includes('gradFill') ? 'solid' : fk.includes('blipFill') ? 'pic' : (el.getElementsByTagNameNS('*','style')[0] && el.getElementsByTagNameNS('*','fillRef')[0] && el.getElementsByTagNameNS('*','fillRef')[0].getAttribute('idx')!=='0' ? 'solid' : 'none');
+        return { kind, name: nv&&nv.getAttribute('name')||'', id: nv&&nv.getAttribute('id')||'', hidden: nv&&nv.getAttribute('hidden')==='1', path, text, fill, z: zOrder.indexOf(el), ...b };
       }).filter(Boolean);
       const pics = [...sd.getElementsByTagNameNS('*','pic')].map(pc=>{ const nv=pc.getElementsByTagNameNS('*','cNvPr')[0], bl=pc.getElementsByTagNameNS('*','blip')[0], xf=pc.getElementsByTagNameNS('*','xfrm')[0], off=xf&&xf.getElementsByTagNameNS('*','off')[0], ext=xf&&xf.getElementsByTagNameNS('*','ext')[0];
         const rid = bl && (bl.getAttributeNS(R_NS,'embed')||bl.getAttribute('r:embed')); const rel = rels.find(x=>x.id===rid);
@@ -389,6 +392,23 @@ async function pptxContent(r, zip, read){
       shapes.filter(s=>!s.isPh && (s.hidden || outside(s) || partly(s))).forEach(s=>odd.push({ where: label, s, why: s.hidden ? 'paslēpts' : outside(s) ? 'ārpus slaida' : 'daļēji ārpus slaida' }));
     }
     Object.entries(r.slideShapes||{}).forEach(([n, S])=>{ (S||[]).forEach(s=>{ if(s.hidden || outside(s) || partly(s)) odd.push({ where:'Slaids '+n, s, why: s.hidden ? 'paslēpts' : outside(s) ? 'ārpus slaida' : 'daļēji ārpus slaida' }); }); });
+    // nosegti elementi: izkārtojuma/galvenā slaida vai paša slaida elements, kam virsū ir necaurspīdīga forma
+    const area = s => Math.max(0,s.w)*Math.max(0,s.h), inter = (a,b) => Math.max(0, Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)) * Math.max(0, Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+    const covers = (u, c) => area(u) > 0.05 && inter(u,c)/area(u) >= 0.7;
+    const masterOf = {}; for(const lp of Object.keys(r.layoutShapes)){ if(/slideMaster/.test(lp)) continue; const lr = await relsOf(zip, lp); const mr = lr.find(x=>x.type==='slideMaster'); if(mr) masterOf[lp] = resolvePath(lp, mr.target); }
+    r.covered = [];
+    Object.entries(r.slideShapes||{}).forEach(([n, S])=>{
+      const L = (r.slideLayoutOf||{})[n], M = L && masterOf[L];
+      const under = [...((r.layoutShapes[L]||{}).shapes||[]).map(s=>({s, file:L})), ...((r.layoutShapes[M]||{}).shapes||[]).map(s=>({s, file:M}))].filter(x=>!x.s.isPh && (x.s.kind==='pic' || x.s.text) && !outside(x.s));
+      const opaque = (S||[]).filter(c=>c.fill==='solid'||c.fill==='pic');
+      under.forEach(u=>{ const c = opaque.find(c=>covers(u.s,c) && !(c.kind==='pic' && c.path && c.path===u.s.path)); if(c) r.covered.push({ slide:+n, under:u.s, underFile:u.file, cover:c, from: u.file===M ? 'galvenā slaida' : 'izkārtojuma' }); });
+      (S||[]).filter(a=>a.kind==='pic' || a.text).forEach(a=>{ const c = opaque.find(c=>c!==a && c.z > a.z && covers(a,c)); if(c) r.covered.push({ slide:+n, under:a, underFile:(r.slidePaths||[])[n-1], cover:c, from:'slaida' }); });
+    });
+    if(r.covered.length){
+      const sus = r.covered.some(c=>c.under.kind==='pic' && c.from!=='slaida') || r.covered.some(c=>/gamma|canva|made with|tome|beautiful|copilot|ai/i.test(c.under.name+' '+(c.under.text||'')+' '+(c.under.link||'')));
+      addSig(r, sus ? 'high' : 'med', `Nosegts elements — virsū uzlikta forma (${r.covered.length})`, 'Zem citas necaurspīdīgas formas ir elements, ko prezentācijā neredz. Tā mēdz aizsegt AI rīka zīmi (piem., “Made with Gamma” sagatavē) vai citu saturu. “Iezīmēt PowerPoint” to padara redzamu.', esc(r.covered.slice(0,8).map(c=>`[Slaids ${c.slide}] ${c.from} ${c.under.kind==='pic'?'attēls':'teksts'} “${c.under.name}”${c.under.text?' — '+c.under.text.slice(0,40):''} nosegts ar “${c.cover.name}”`).join('\n')));
+      addMeta(r,'Saturs','Nosegti elementi', r.covered.length, 'flag');
+    }
     // paslēpti elementi slaidos
     r.hiddenOdd = odd;
     if(odd.length){
@@ -1347,7 +1367,7 @@ async function deleteOne(i){
 document.addEventListener('click', e => { const b=e.target.closest('button.del'); if(b){ e.preventDefault(); e.stopPropagation(); deleteOne(+b.dataset.i); } }, true);
 
 /* ---------------- Saskarne: ielāde, tēma, cilnes ---------------- */
-const VERSION = '2.14.1 · 2026-12-13';
+const VERSION = '2.15.1 · 2026-12-13';
 const splashStart = performance.now();
 window.addEventListener('load', () => { const wait = Math.max(0, 3000 - (performance.now() - splashStart)); setTimeout(()=>$('#splash').classList.add('hide'), wait); });
 $('#theme').addEventListener('click', () => {
